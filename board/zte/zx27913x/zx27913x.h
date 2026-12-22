@@ -488,7 +488,11 @@ int zwrt_load_flash_kernel_info(u32 *k_off_out, u32 *fit_sz_out,
 				 const char **kind_out, bool *in_ubi_out);
 int zwrt_boot_ram_image(const u8 *buf, u32 len, bool sync_dtb_parts);
 int zwrt_boot_flash_now(void);
+#define ZX_ABORT_NONE      0
+#define ZX_ABORT_FAILSAFE  1
+#define ZX_ABORT_CLI       2
+
 int zwrt_boot_auto(void);
-bool zx_net_abort_poll_window(u32 window_ms);
+int zx_net_abort_poll_window(u32 window_ms);
 
 #endif /* _ZTE_ZX27913X_H_ */

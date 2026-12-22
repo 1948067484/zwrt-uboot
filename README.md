@@ -91,8 +91,8 @@ rmmod mtd-rw
    - 5 秒窗口内插着 LAN 网线时，U-Boot 会自动监听 **UDP 端口 `:37541`** 拦截包，无需触碰机身按键。
 3. **零磨损 Warm-Cookie 热重启**：
    - Linux 下可向 `/chosen/zwrt,warm-cookie` 对应保留物理地址（`ZX279133`: `0x8f9fff80`，自动注入 `/reserved-memory` `no-map`；`ZX279132`: `0x9fffff80`）写入 `"SYZH"` 标记后 `reboot`，下次重启零 Flash 写入直进 WebUI。
-4. **TTL 串口手动启动**：
-   - 串口进入 ZWRT U-Boot 命令行后直接输入 `httpd`。
+4. **TTL 串口打断与手动启动**：
+   - 在 5 秒 LOS 闪烁窗口内，TTL 串口按 **Enter / 空格**（或任意可见字符）直接进入 WebUI Failsafe，按 **`Ctrl-C`** 直接退回 U-Boot CLI；也可在 CLI 中手动输入 `httpd`。
 5. **只读探针版（`*_probe`）**：
    - `*_probe` 镜像 100% 锁死 Flash 写入权限，且开机**无条件自动进入 WebUI**，专用于新机型上电摸底与排错。
 
@@ -211,9 +211,10 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py out/u-boot-zwrt-*.uimg
 ## 六、验证状态说明
 
 - **已实机验证**：
-  - `ZTE ZXHN G7615AV5`（`ZX279133` + SPI-NAND + 原厂 `U-Boot V3.0.6P1N14`）：ZWRT 下通过单文件安装器 `--check` / `--flash` 写入，经 `mtd read u-boot` + `bootm go wps` 成功链式启动，且未影响原厂启动链。
+  - `ZTE ZXHN G7615AV5`（`ZX279133` + SPI-NAND + `3m` 布局 + ZX279201 2.5G + 3×1G + 原厂 `U-Boot V3.0.6P1N14`）：单文件安装器刷写、按键/远程打断、自定义恢复 IP（`zwrtip`）、2.5G/1G 全网口 HTTP/DHCP/Telnet 与正常链式引导 Linux 全通过。
+  - `ZTE ZXHN F7005MV3`（`ZX279133` + SPI-NAND + `3m` 布局 + 直连 2.5G + 3×1G）：单文件安装器刷写、WebUI Failsafe 恢复、网络与正常引导 Linux 全通过。
+  - `Star SG350H`（`ZX279133` + 256 MiB Kioxia Denali 并行 NAND + `2m-512k` 布局 + `MDIO1 GPY211C@0x7` 2.5G + 3×1G）：单文件安装器刷写、`Reset` 键 / TTL 串口打断、2.5G LAN1 与千兆 LAN2~4 全通、`zwrtip`/WebUI 双槽更新持久化、PSCI Stage-2 捕获与正常引导 Linux 全通过。
 - **已完成离线真实备份仿真、待更多真机反馈**：
-  - `Star SG350H`（`2m-512k` 布局、Denali 并行 NAND / SPI-NAND 运行时自动切换、`MDIO1 GPY211C@phy7`）
-  - `G7615 V1`（`ZX279132`）、`G7615 V2` 及其他 `configs/zte_*_defconfig` 机型
+  - `G7615 V1`（`ZX279132`）、`G7615 V2`、`F7615MV3`、`G7715V5` 及其他 `configs/zte_*_defconfig` 机型
 
 欢迎先使用 `*_probe` 与 TTL 纯内存方式试跑并提交反馈！

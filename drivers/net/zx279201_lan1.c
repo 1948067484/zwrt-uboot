@@ -184,8 +184,11 @@ static inline bool zx_phy_is_realtek(u8 kind)
 
 static inline bool zx_phy_uses_sgmii_an(u8 kind)
 {
-	/* ZWRT zx279201.c:1132-1152 & zx279133-mac.c:785-795: ZX279051 requires SGMII CL37 AN */
-	return !(zx_phy_is_realtek(kind) || kind == PHY_KIND_YT8821);
+	/* ZWRT zx279201.c & 330-net-zx279133-npu-datapath: ZX279051 uses SGMII CL37 AN;
+	 * Realtek, YT8821, and MxL GPY211C run XPCS0 MLO_AN_PHY (sgmii_an=false).
+	 */
+	return !(zx_phy_is_realtek(kind) || kind == PHY_KIND_YT8821 ||
+		 kind == PHY_KIND_MXL_GPY);
 }
 
 #if BOARD_HAS_ZX279201
@@ -955,7 +958,7 @@ static void zx_soc_xpcs_apply_sgmii(u32 speed, u8 full_duplex, bool sgmii_an)
 	}
 }
 
-static void zx_rtl822x_config_serdes(u8 addr, bool use_2500basex_ra);
+static int zx_rtl822x_disable_serdes_an(u8 addr);
 
 static int zx_soc_setup_direct_xmac(bool is_2500basex, u32 speed, u8 full_duplex)
 {
@@ -977,8 +980,28 @@ static int zx_soc_setup_direct_xmac(bool is_2500basex, u32 speed, u8 full_duplex
 	writel(0, (void __iomem *)(ZX_NPPT_BASE + ZX_ACTIVE_SOPC_SEND));
 
 	for (attempt = 0; attempt < 2; attempt++) {
-		if (zx_phy_is_realtek(g_lan1.phy_kind))
-			zx_rtl822x_config_serdes(g_lan1.phy_addr, false);
+		if (zx_phy_is_realtek(g_lan1.phy_kind)) {
+			/*
+			 * Match Linux 734 realtek_main.c: never re-run full
+			 * zx_rtl822x_config_serdes() (PHY_HOLD / copper AN
+			 * restart) after copper link is already up; only keep
+			 * host-side SerDes in-band AN disabled (SDS 0x02=0x71d0)
+			 * so RTL8221B/RTL8226B matches XPCS0 MLO_AN_PHY.
+			 */
+			if (attempt == 0)
+				(void)zx_rtl822x_disable_serdes_an(g_lan1.phy_addr);
+		} else if (g_lan1.phy_kind == PHY_KIND_MXL_GPY) {
+			/*
+			 * Match Linux mxl-gpy.c:628-631 + 711-net-phy-mxl-gpy-soft-reset.patch:
+			 * AFTER copper link is up, disable host-side VSPEC1_SGMII_CTRL.ANEN on
+			 * BOTH 2500BASE-X (BIT(12)) and 1G/100M/10M SGMII (BIT(12)|BIT(9)) so
+			 * GPY211C matches XPCS0 MLO_AN_PHY (ANENABLE=0) instead of staying stuck
+			 * transmitting Clause-37 AN /C/ ordered sets.
+			 */
+			u16 sg_clr = is_2500basex ? BIT(12) : (BIT(12) | BIT(9));
+
+			(void)zx_mdio_c45_modify(g_lan1.phy_addr, 0x1e, 0x0008, sg_clr, 0);
+		}
 
 		ret = zx_soc_uni_serdes_power_on(serdes_mode);
 		if (ret)
@@ -1018,18 +1041,23 @@ static int zx_soc_setup_direct_xmac(bool is_2500basex, u32 speed, u8 full_duplex
 			xpcs_modify(3, 0x0000, 0x2000, 0x0000);
 			xpcs_modify(0x1f, 0x0000, 0x2060, 0x0040);
 			xpcs_modify(0x1f, 0x0000, 0x0100, 0x0100);
-			for (t = 80; t > 0; t--) {
+			for (t = 24; t > 0; t--) {
 				if ((xpcs_read(3, 0x8010) & 0x1cU) == 0x10U)
 					break;
-				udelay(250);
+				udelay(859);
 			}
+			/* Match Linux zx279133-mac.c:270-298: wait PSEQ != Power_Good while LOW_POWER=1 */
 			xpcs_modify(3, 0x0000, 0x0800, 0x0800);
-			udelay(1000);
+			for (t = 60; t > 0; t--) {
+				udelay(859);
+				if ((xpcs_read(3, 0x8010) & 0x1cU) != 0x10U)
+					break;
+			}
 			xpcs_modify(3, 0x0000, 0x0800, 0x0000);
-			for (t = 120; t > 0; t--) {
+			for (t = 60; t > 0; t--) {
 				if ((xpcs_read(3, 0x8010) & 0x1cU) == 0x10U)
 					break;
-				udelay(250);
+				udelay(859);
 			}
 			xpcs_modify(0x1f, 0x8001, 0x0006, 0x0004);
 			xpcs_modify(3, 0x8005, 0x0010, pcs_bypass);
@@ -1049,8 +1077,9 @@ static int zx_soc_setup_direct_xmac(bool is_2500basex, u32 speed, u8 full_duplex
 			udelay(2000);
 			zx_soc_uni_serdes_disable();
 			if (zx_soc_uni_serdes_power_on(serdes_mode) == 0) {
-				if (!is_2500basex && sgmii_an)
+				if (!is_2500basex)
 					zx_soc_xpcs_apply_sgmii(speed, full_duplex, sgmii_an);
+				udelay(2000);
 				for (t = BOARD_IS_ZX279132 ? 500 : 220; t > 0; t--) {
 					(void)xpcs_read(3, 0x0001);
 					(void)xpcs_read(0x1f, 0x0001);
@@ -1250,15 +1279,25 @@ static void zx_rtl822x_config_serdes(u8 addr, bool use_2500basex_ra)
 
 static int zx_lan1_phy_init(void)
 {
-	static const u8 cand_addrs[8] = { 1, 0, 2, 3, 4, 5, 6, 7 };
-	int i, id1 = -1, id2 = -1, pma, an, st, a402;
+	u8 cand_addrs[9];
+	int n_cand = 0, i, id1 = -1, id2 = -1, pma, an, st, a402;
 	u8 addr = 1;
 	bool is_zx051 = false;
 
 	if (g_lan1.phy_ready)
 		return 0;
 
-	for (i = 0; i < 8; i++) {
+	if (BOARD_EXT_PHY_ADDR < 32U)
+		cand_addrs[n_cand++] = (u8)BOARD_EXT_PHY_ADDR;
+	{
+		static const u8 def_addrs[8] = { 1, 0, 2, 3, 4, 5, 6, 7 };
+		for (i = 0; i < 8; i++) {
+			if (def_addrs[i] != BOARD_EXT_PHY_ADDR)
+				cand_addrs[n_cand++] = def_addrs[i];
+		}
+	}
+
+	for (i = 0; i < n_cand; i++) {
 		addr = cand_addrs[i];
 		id1 = zx_mdio_c45_read(addr, 1, 0x0002);
 		id2 = zx_mdio_c45_read(addr, 1, 0x0003);
@@ -1329,7 +1368,7 @@ static int zx_lan1_phy_init(void)
 		(void)zx_mdio_c45_read(addr, 1, 0x0001);
 		st = zx_mdio_c45_read(addr, 1, 0x0001);
 		if (st < 0 || !(st & BIT(2)))
-			(void)zx_mdio_c45_modify(addr, 0x07, 0x0000, 0x1000, 0x1200);
+			(void)zx_mdio_c45_modify(addr, 0x07, 0x0000, 0x1200, 0x1200);
 	}
 
 	g_lan1.phy_ready = true;
@@ -1500,6 +1539,48 @@ static bool zx_lan1_poll_phy(u32 *speed_out, u8 *duplex_out, bool *is_2500basex_
 			else if (g_lan1.zx201_present)
 				is_2g5 = true;
 		} else if (g_lan1.zx201_present) {
+			is_2g5 = true;
+		}
+	} else if (g_lan1.phy_kind == PHY_KIND_MXL_GPY) {
+		int bmsr, miistat;
+
+		/* MxL GPY211C real negotiated link/speed/duplex is in C22 PHY_MIISTAT (0x18):
+		 * BIT(10)=link, BIT(3)=full-duplex, [2:0]: 0=10M, 1=100M, 2=1000M, 4=2500M.
+		 * Double-read C22 BMSR (0x01) as in Linux genphy_update_link().
+		 */
+		(void)zx_mdio_c22_diag_read(addr, 0x01);
+		bmsr = zx_mdio_c22_diag_read(addr, 0x01);
+		miistat = zx_mdio_c22_diag_read(addr, 0x18);
+		if (miistat >= 0 && miistat < 0xffff) {
+			bool up = !!(miistat & BIT(10));
+			if (!up && bmsr >= 0 && bmsr < 0xffff && (bmsr & BIT(2)))
+				up = true;
+			if (!up)
+				return false;
+			duplex = (u8)((miistat >> 3) & 1);
+			switch (miistat & 0x7) {
+			case 4:
+				speed = 2500;
+				is_2g5 = true;
+				break;
+			case 2:
+				speed = 1000;
+				is_2g5 = false;
+				break;
+			case 1:
+				speed = 100;
+				is_2g5 = false;
+				break;
+			default:
+				speed = 10;
+				is_2g5 = false;
+				break;
+			}
+		} else {
+			if (st2 < 0 || !(st2 & BIT(2)))
+				return false;
+			speed = 2500;
+			duplex = 1;
 			is_2g5 = true;
 		}
 	} else {
