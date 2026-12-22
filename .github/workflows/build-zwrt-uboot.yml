@@ -1,0 +1,81 @@
+name: Build ZWRT U-Boot (ZTE ZX279133 / ZX279132)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zwrt-uboot-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu \
+            device-tree-compiler \
+            bison flex \
+            libssl-dev libgnutls28-dev uuid-dev \
+            python3-pyelftools python3-setuptools python3-dev swig
+
+      - name: Build all ZTE U-Boot targets
+        env:
+          CROSS_COMPILE: aarch64-linux-gnu-
+        run: |
+          bash tools/zwrt_zte/build_all_zwrt_zte.sh out_zwrt_zte | tee build.log
+
+      - name: Build single-file installers for production boards
+        env:
+          CROSS_COMPILE: aarch64-linux-gnu-
+          STRIP: aarch64-linux-gnu-strip
+        run: |
+          set -euo pipefail
+          mkdir -p out_zwrt_zte/installers
+          python3 - <<'PY' > /tmp/boards.tsv
+          import json
+          m = json.load(open('tools/zwrt_zte/zwrt_boards_manifest.json'))
+          for b in m['boards']:
+              if b.get('is_probe_edition') or b.get('is_generic_probe'):
+                  continue
+              print(f"{b['slug']}\t{b['prod_uimg_stem']}\t{b['soc'].lower()}")
+          print("sg350h\tsg350h-zx279133\tzx279133")
+          PY
+          while IFS=$'\t' read -r board stem soc; do
+            uimg="$(ls out_zwrt_zte/${stem}-uboot2026.10-g*.uimg | head -n1)"
+            bash tools/zwrt_zte/build_installer.sh \
+              --cc aarch64-linux-gnu-gcc \
+              --board "$board" --soc "$soc" \
+              "$uimg" "out_zwrt_zte/installers/zwrt-uboot-install-${board}"
+          done < /tmp/boards.tsv
+
+      - name: Run host regression tests
+        run: python3 tools/zwrt_zte/test_zwrt_uboot_host.py out_zwrt_zte/*.uimg
+
+      - name: Write SHA256SUMS
+        run: |
+          cd out_zwrt_zte
+          find . -maxdepth 2 -type f \( -name '*.uimg' -o -name 'zwrt-uboot-install-*' -o -name 'zwrt-bootctl-linux-arm64' \) -print0 \
+            | sort -z | xargs -0 sha256sum > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zwrt-uboot-${{ github.sha }}
+          path: |
+            out_zwrt_zte/
+            build.log
+          retention-days: 30
