@@ -16,6 +16,7 @@
  */
 
 #include <command.h>
+#include <console.h>
 #include <cpu_func.h>
 #include <dm.h>
 #include <env.h>
@@ -209,7 +210,7 @@ static noinline bool decode_stage2_psci_at(ulong cand_base)
 	bool has_ver = false, has_cpu_on = false;
 	ulong vec_vma = 0, msr_fn_vma = 0;
 
-	if ((cand_base & 0xfffUL) != 0 || cand_base < 0x80000000UL || cand_base > 0x9ff00000UL)
+	if ((cand_base & 0xfffUL) != 0 || cand_base < 0x80000000UL || cand_base > 0x9ff80000UL)
 		return false;
 	if (!is_arm64_uncond_branch(readl((const void *)cand_base)))
 		return false;
@@ -922,23 +923,34 @@ static int stage_kernel_safe(const char *comp, const u8 *src, u32 src_len,
 	} else if (!strcmp(comp, "gzip")) {
 		dst_len = src_len;
 		ret = gunzip(stage, 0x03000000, (uchar *)src, &dst_len);
-		if (ret)
+		if (ret) {
+			printf("zwrtboot: gunzip failed (%d, src=%u hdr=%02x%02x%02x%02x)\n",
+			       ret, src_len, src[0], src[1], src[2], src[3]);
 			return -EIO;
+		}
 	} else if (!strcmp(comp, "lzma")) {
 		SizeT lz_out = 0x03000000;
 		ret = lzmaBuffToBuffDecompress(stage, &lz_out, (uchar *)src, src_len);
-		if (ret)
+		if (ret) {
+			printf("zwrtboot: lzma failed (%d, src=%u)\n", ret, src_len);
 			return -EIO;
+		}
 		dst_len = lz_out;
 	} else {
+		printf("zwrtboot: unsupported comp '%s'\n", comp);
 		return -EPFNOSUPPORT;
 	}
 
 	zx_wdt_pet_all();
-	if (dst_len <= 0x40 || readl((const void *)(stage + 0x38)) != 0x644d5241U)
+	if (dst_len <= 0x40 || readl((const void *)(stage + 0x38)) != 0x644d5241U) {
+		printf("zwrtboot: bad arm64 magic 0x%08x (len=%lu)\n",
+		       dst_len > 0x40 ? readl((const void *)(stage + 0x38)) : 0U, dst_len);
 		return -EINVAL;
-	if (k_load + dst_len > ZWRT_TRAMP_STAGE_ADDR)
+	}
+	if (k_load + dst_len > ZWRT_TRAMP_STAGE_ADDR) {
+		printf("zwrtboot: kernel too large (%lu @0x%lx)\n", dst_len, k_load);
 		return -EFBIG;
+	}
 
 	if (k_load + dst_len <= ZWRT_UBOOT_TEXT_BASE) {
 		memcpy((void *)k_load, stage, dst_len);
@@ -1401,53 +1413,88 @@ noinline int zwrt_boot_ram_image(const u8 *buf, u32 len, bool sync_dtb_parts)
 				break;
 			}
 		}
-		if (!fit)
+		if (!fit) {
+			printf("zwrtboot: ZXBOOT-FIT FDT not found (len=%u)\n", len);
 			return -EINVAL;
+		}
 	}
 
-	if (rd_be32_unaligned(fit) != FDT_MAGIC || fdt_check_header(fit))
+	if (rd_be32_unaligned(fit) != FDT_MAGIC || fdt_check_header(fit)) {
+		printf("zwrtboot: invalid FIT hdr 0x%08x (avail=%u)\n",
+		       rd_be32_unaligned(fit), fit_avail);
 		return -EINVAL;
+	}
 
 	images   = fdt_path_offset(fit, "/images");
 	cfg_root = fdt_path_offset(fit, "/configurations");
-	if (images < 0 || cfg_root < 0)
+	if (images < 0 || cfg_root < 0) {
+		printf("zwrtboot: FIT missing /images(%d) or /configurations(%d)\n",
+		       images, cfg_root);
 		return -EINVAL;
+	}
 
 	def_cfg  = fdt_getprop(fit, cfg_root, "default", NULL);
 	cfg_node = def_cfg ? fdt_subnode_offset(fit, cfg_root, def_cfg) : -1;
 	if (cfg_node < 0)
 		cfg_node = fdt_first_subnode(fit, cfg_root);
-	if (cfg_node < 0)
+	if (cfg_node < 0) {
+		printf("zwrtboot: FIT no config node\n");
 		return -EINVAL;
+	}
 
 	k_name = fdt_getprop(fit, cfg_node, "kernel", NULL);
 	f_name = fdt_getprop(fit, cfg_node, "fdt", NULL);
 	r_name = fdt_getprop(fit, cfg_node, "ramdisk", NULL);
-	if (!k_name || !f_name)
+	if (!k_name || !f_name) {
+		printf("zwrtboot: FIT cfg missing kernel/fdt\n");
 		return -EINVAL;
+	}
 
 	k_node = fdt_subnode_offset(fit, images, k_name);
 	f_node = fdt_subnode_offset(fit, images, f_name);
 	if (r_name)
 		r_node = fdt_subnode_offset(fit, images, r_name);
-	if (k_node < 0 || f_node < 0)
+	if (k_node < 0 || f_node < 0) {
+		printf("zwrtboot: FIT subnode missing k=%d f=%d\n", k_node, f_node);
 		return -EINVAL;
+	}
 
 	if (zwrt_fit_get_data(fit, fit_avail, k_node, &k_data, &k_len) ||
-	    zwrt_fit_get_data(fit, fit_avail, f_node, &f_data, &f_len))
+	    zwrt_fit_get_data(fit, fit_avail, f_node, &f_data, &f_len)) {
+		printf("zwrtboot: FIT get_data failed (avail=%u)\n", fit_avail);
 		return -EINVAL;
+	}
 	if (!fit_subimage_in_bounds(buf, len, k_data, k_len) ||
-	    !fit_subimage_in_bounds(buf, len, f_data, f_len))
+	    !fit_subimage_in_bounds(buf, len, f_data, f_len)) {
+		printf("zwrtboot: FIT bounds err (len=%u k=%lu f=%lu)\n",
+		       len, k_len, f_len);
 		return -EINVAL;
+	}
 	comp    = fdt_getprop(fit, k_node, "compression", NULL);
 	k_load  = fit_prop_addr(fit, k_node, "load", ZWRT_KERNEL_LOAD_ADDR);
 	k_entry = fit_prop_addr(fit, k_node, "entry", k_load);
 
-	if (stage_kernel_safe(comp, k_data, (u32)k_len, k_load, &raw_klen, &use_tramp))
-		return -EIO;
-
-	if (fdt_open_into(f_data, (void *)ZWRT_DTB_STAGE_ADDR, 0x80000))
-		return -EIO;
+	/*
+	 * Stage DTB and initrd BEFORE stage_kernel_safe() so a CLI-loaded FIT
+	 * overlapping ZWRT_DUMP_SCRATCH_ADDR (0x89000000) cannot be clobbered,
+	 * and copy f_data to an 8-byte aligned bounce buffer (0x83f80000) first
+	 * because libfdt fdt_check_header() rejects 4-byte-aligned inline FIT DTBs
+	 * with -FDT_ERR_ALIGNMENT (-19).
+	 */
+	if (f_len < 64 || f_len > 0x80000UL) {
+		printf("zwrtboot: bad fdt size (%lu)\n", f_len);
+		return -EINVAL;
+	}
+	memmove((void *)(ZWRT_DTB_STAGE_ADDR + 0x80000UL), f_data, f_len);
+	{
+		int fdt_rc = fdt_open_into((void *)(ZWRT_DTB_STAGE_ADDR + 0x80000UL),
+					   (void *)ZWRT_DTB_STAGE_ADDR, 0x80000);
+		if (fdt_rc) {
+			printf("zwrtboot: fdt_open_into failed (%d, f_len=%lu)\n",
+			       fdt_rc, f_len);
+			return -EIO;
+		}
+	}
 
 	if (r_node >= 0 && !zwrt_fit_get_data(fit, fit_avail, r_node, &r_data, &r_len) && r_len > 0) {
 		int chosen;
@@ -1460,6 +1507,9 @@ noinline int zwrt_boot_ram_image(const u8 *buf, u32 len, bool sync_dtb_parts)
 		fdt_setprop_u64((void *)ZWRT_DTB_STAGE_ADDR, chosen, "linux,initrd-start", ZWRT_INITRD_STAGE_ADDR);
 		fdt_setprop_u64((void *)ZWRT_DTB_STAGE_ADDR, chosen, "linux,initrd-end", ZWRT_INITRD_STAGE_ADDR + r_len);
 	}
+
+	if (stage_kernel_safe(comp, k_data, (u32)k_len, k_load, &raw_klen, &use_tramp))
+		return -EIO;
 
 	{
 		void *fdt_dst = (void *)ZWRT_DTB_STAGE_ADDR;
@@ -1586,7 +1636,28 @@ static void send_abort_reply_pkt(struct udevice *dev, const u8 our_mac[6], u32 o
 	eth_get_ops(dev)->send(dev, pkt, max_t(u32, 14U + ip_len, 60U));
 }
 
-bool zx_net_abort_poll_window(u32 default_window_ms)
+static int zx_poll_uart_abort(void)
+{
+	unsigned int budget = 16U;
+
+	while (budget-- && tstc()) {
+		int ch = getchar();
+
+		if (ch == 0x03) {
+			while (budget-- && tstc())
+				(void)getchar();
+			return ZX_ABORT_CLI;
+		}
+		if (ch == '\r' || ch == '\n' || (ch >= 0x20 && ch <= 0x7e)) {
+			while (budget-- && tstc())
+				(void)getchar();
+			return ZX_ABORT_FAILSAFE;
+		}
+	}
+	return ZX_ABORT_NONE;
+}
+
+int zx_net_abort_poll_window(u32 default_window_ms)
 {
 	const char *dis = env_get("disable_net_abort");
 	const char *win_s = env_get("failsafe_wait_ms") ?: env_get("net_abort_ms");
@@ -1598,6 +1669,7 @@ bool zx_net_abort_poll_window(u32 default_window_ms)
 	bool blink_los = !IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION);
 	bool net_en = !(dis && (!strcmp(dis, "1") || !strcasecmp(dis, "true")));
 	bool eth_up = false, los_state = false;
+	int uart_res = ZX_ABORT_NONE;
 	ulong t0, last_key_ms = 0, last_wdt_ms = 0;
 
 	if (win_s) {
@@ -1609,10 +1681,10 @@ bool zx_net_abort_poll_window(u32 default_window_ms)
 			win_ms = 15000U;
 	}
 	if (!win_ms)
-		return false;
+		return ZX_ABORT_NONE;
 
 	if (blink_los) {
-		printf("zwrtboot: LOS red blinking %u ms — press button%s for Failsafe\n",
+		printf("zwrtboot: LOS red blinking %u ms — press button%s/Enter for Failsafe, Ctrl-C for CLI\n",
 		       win_ms, net_en ? "/:37541" : "");
 		los_state = true;
 		zwrt_set_los_failsafe_led(true);
@@ -1621,6 +1693,9 @@ bool zx_net_abort_poll_window(u32 default_window_ms)
 	t0 = get_timer(0);
 	if (zwrt_poll_recovery_key(&kname))
 		goto button_triggered;
+	uart_res = zx_poll_uart_abort();
+	if (uart_res != ZX_ABORT_NONE)
+		goto uart_triggered;
 
 	/* Bring up UDP :37541 listener only if physical LAN carrier is active (< 2 ms check when unplugged) */
 	if (net_en && zx_eth_any_phy_linked_fast()) {
@@ -1643,7 +1718,7 @@ bool zx_net_abort_poll_window(u32 default_window_ms)
 			}
 		}
 	} else if (!blink_los) {
-		return false;
+		return ZX_ABORT_NONE;
 	}
 
 	for (;;) {
@@ -1666,6 +1741,9 @@ bool zx_net_abort_poll_window(u32 default_window_ms)
 			last_key_ms = elapsed;
 			if (zwrt_poll_recovery_key(&kname))
 				goto button_triggered;
+			uart_res = zx_poll_uart_abort();
+			if (uart_res != ZX_ABORT_NONE)
+				goto uart_triggered;
 		}
 		if (elapsed >= win_ms)
 			break;
@@ -1734,7 +1812,7 @@ bool zx_net_abort_poll_window(u32 default_window_ms)
 							printf("zwrtboot: UDP:%u %s -> Failsafe\n",
 							       ZX_NET_ABORT_LISTEN_PORT, rep);
 							zwrt_blink_recovery_cue();
-							return true;
+							return ZX_ABORT_FAILSAFE;
 						}
 					}
 				}
@@ -1748,7 +1826,22 @@ bool zx_net_abort_poll_window(u32 default_window_ms)
 		eth_halt();
 	if (blink_los)
 		zwrt_set_los_failsafe_led(false);
-	return false;
+	return ZX_ABORT_NONE;
+
+uart_triggered:
+	if (eth_up)
+		eth_halt();
+	if (uart_res == ZX_ABORT_CLI) {
+		if (blink_los)
+			zwrt_set_los_failsafe_led(false);
+		zwbm_set_reason("uart_ctrlc_cli");
+		printf("zwrtboot: UART Ctrl-C -> CLI (run `httpd` for Web Failsafe)\n");
+		return ZX_ABORT_CLI;
+	}
+	zwbm_set_reason("uart_key");
+	printf("zwrtboot: UART key -> Web Failsafe!\n");
+	zwrt_blink_recovery_cue();
+	return ZX_ABORT_FAILSAFE;
 
 button_triggered:
 	{
@@ -1760,7 +1853,7 @@ button_triggered:
 		printf("zwrtboot: [%s] button -> Web Failsafe!\n",
 		       kname ?: "key");
 		zwrt_blink_recovery_cue();
-		return true;
+		return ZX_ABORT_FAILSAFE;
 	}
 }
 
@@ -1914,9 +2007,15 @@ int zwrt_boot_auto(void)
 		return run_command("httpd", 0);
 	}
 
-	/* Non-probe production firmware: blink red LOS LED for 5s; enter Failsafe if button or UDP :37541 triggers */
-	if (zx_net_abort_poll_window(5000U))
-		return run_command("httpd", 0);
+	/* Non-probe production firmware: blink red LOS LED for 5s; enter Failsafe/CLI if button, UDP :37541, or UART triggers */
+	{
+		int abort_res = zx_net_abort_poll_window(5000U);
+
+		if (abort_res == ZX_ABORT_CLI)
+			return CMD_RET_SUCCESS;
+		if (abort_res == ZX_ABORT_FAILSAFE)
+			return run_command("httpd", 0);
+	}
 
 	(void)zwrt_boot_flash_now();
 	printf("zwrtboot: boot err -> Failsafe\n");

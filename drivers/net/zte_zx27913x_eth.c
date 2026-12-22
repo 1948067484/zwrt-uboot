@@ -91,7 +91,9 @@ static void zx_mdio0_hw_reset(bool pulse_ext_phy_gpio)
 {
 	u32 rst;
 
+#if BOARD_EXT_PHY_MDIO_BUS == 0U
 	zx_pinctrl_mux_mdio0();
+#endif
 	writel(readl((void __iomem *)(ZX_TOPCRM_BASE + 0x38)) | 0x00b00000U,
 	       (void __iomem *)(ZX_TOPCRM_BASE + 0x38));
 
@@ -190,6 +192,8 @@ static u32 zx_mdio_c45_ctrl(u8 phy, u8 mmd)
 {
 	u32 ctrl = readl((void __iomem *)(ZX_EXT_MDIO_BASE + 0x14));
 
+	if (BOARD_EXT_PHY_MDIO_BUS == 1U && !(ctrl & 0xffff0000U))
+		ctrl = readl((void __iomem *)(ZX_MDIO0_BASE + 0x14));
 	ctrl &= ~0x4fffU;
 	ctrl |= 0x3000U | (((u32)phy & 0x1fU) << 5) | (mmd & 0x1fU);
 	return ctrl;
@@ -320,14 +324,16 @@ bool zx_eth_any_phy_linked_fast(void)
 	return false;
 }
 
+static void zx_topcrm_enable_eth_clocks(void);
+
 static void zx_gmii_phys_init(void)
 {
 	u8 phy;
 
-	writel(readl((void __iomem *)(ZX_TOPCRM_BASE + 0x44)) | 0x10U,
-	       (void __iomem *)(ZX_TOPCRM_BASE + 0x44));
+	zx_topcrm_enable_eth_clocks();
 	writel(readl((void __iomem *)(ZX_NPPT_BASE + 0x200018UL)) | 0x1000U,
 	       (void __iomem *)(ZX_NPPT_BASE + 0x200018UL));
+	udelay(200);
 
 	for (phy = 0x0b; phy <= 0x0d; phy++) {
 		int bmcr;
@@ -335,7 +341,7 @@ static void zx_gmii_phys_init(void)
 		zx_mdio_c22_write(phy, 0x15, 0x0000);
 		bmcr = zx_mdio_c22_read(phy, 0x00);
 		if (bmcr >= 0 && ((bmcr & 0x0800) || !(bmcr & 0x1000)))
-			zx_mdio_c22_write(phy, 0x00, (u16)((bmcr & ~0x0800) | 0x1000));
+			zx_mdio_c22_write(phy, 0x00, (u16)((bmcr & ~0x0800) | 0x1200));
 	}
 }
 
@@ -1371,6 +1377,51 @@ static int do_zwrtnet(struct cmd_tbl *cmdtp, int flag, int argc, char *const arg
 	       g_eth_priv->tx_pkts, g_eth_priv->rx_pkts, g_eth_priv->active_mask,
 	       g_eth_priv->tx_sw_sent, readl((void __iomem *)(IDM_BASE + 0xac)) & 0xffffU,
 	       g_eth_priv->bp0_prod, g_eth_priv->last_rx_hw);
+	{
+		int b0, b1, b2, c0, c1, c2;
+		int ext01 = -1, ext18 = -1, ext_pma = -1, ext_sg = -1;
+		u8 ea = (BOARD_EXT_PHY_ADDR < 32U) ? (u8)BOARD_EXT_PHY_ADDR :
+			((d.phy_id != 0U && d.phy_addr < 32U) ? d.phy_addr : 0xffU);
+
+		(void)zx_mdio_c22_read(0x0b, 0x01); b0 = zx_mdio_c22_read(0x0b, 0x01);
+		(void)zx_mdio_c22_read(0x0c, 0x01); b1 = zx_mdio_c22_read(0x0c, 0x01);
+		(void)zx_mdio_c22_read(0x0d, 0x01); b2 = zx_mdio_c22_read(0x0d, 0x01);
+		c0 = zx_mdio_c22_read(0x0b, 0x00);
+		c1 = zx_mdio_c22_read(0x0c, 0x00);
+		c2 = zx_mdio_c22_read(0x0d, 0x00);
+		if (ea < 32U) {
+			(void)zx_mdio_c22_read(ea, 0x01);
+			ext01   = zx_mdio_c22_read(ea, 0x01);
+			ext18   = zx_mdio_c22_read(ea, 0x18);
+			(void)zx_mdio_c45_read(ea, 1, 0x0001);
+			ext_pma = zx_mdio_c45_read(ea, 1, 0x0001);
+			ext_sg  = zx_mdio_c45_read(ea, 0x1e, 0x0008);
+		}
+		printf("  phy: ge_bmsr=0x%x/0x%x/0x%x bmcr=0x%x/0x%x/0x%x\n",
+		       b0 & 0xffff, b1 & 0xffff, b2 & 0xffff,
+		       c0 & 0xffff, c1 & 0xffff, c2 & 0xffff);
+		printf("  ext: bmsr=0x%x pma=0x%x miistat=0x%x sg=0x%x nppt4000=0x%x xmac=0x%x\n",
+		       ext01 & 0xffff, ext_pma & 0xffff, ext18 & 0xffff, ext_sg & 0xffff,
+		       readl((void __iomem *)(ZX_NPPT_BASE + 0x4000UL)),
+		       readl((void __iomem *)(ZX_NPPT_BASE +
+			      (BOARD_PRIMARY_XMAC ? 0x180000UL : 0x140000UL))));
+		if (d.direct_soc) {
+			printf("  xpcs: pseq=0x%x bmcr=0x%x bmsr=0x%x dig1=0x%x an=0x%x/0x%x\n",
+			       zx_xpcs0_diag_read(3, 0x8010),
+			       zx_xpcs0_diag_read(0x1f, 0x0000),
+			       zx_xpcs0_diag_read(0x1f, 0x0001),
+			       zx_xpcs0_diag_read(0x1f, 0x8000),
+			       zx_xpcs0_diag_read(0x1f, 0x8001),
+			       zx_xpcs0_diag_read(0x1f, 0x8002));
+			if (ea < 32U && (d.phy_kind == 1U || d.phy_kind == 2U)) {
+				printf("  rtl: 697a=0x%x 7580=0x%x 75b5=0x%x a434=0x%x\n",
+				       zx_mdio_c45_read(ea, 0x1e, 0x697a) & 0xffff,
+				       zx_mdio_c45_read(ea, 0x1e, 0x7580) & 0xffff,
+				       zx_mdio_c45_read(ea, 0x1e, 0x75b5) & 0xffff,
+				       zx_mdio_c45_read(ea, 0x1f, 0xa434) & 0xffff);
+			}
+		}
+	}
 	return CMD_RET_SUCCESS;
 }
 

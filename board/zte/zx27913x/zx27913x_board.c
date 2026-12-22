@@ -534,7 +534,14 @@ static void zx_board_apply_pinctrl_and_phy_release(void)
 		writel(g_board_pad_cfgs[i].value,
 		       (void __iomem *)(ZX_PINCTRL_BASE + g_board_pad_cfgs[i].offset));
 #endif
+#if BOARD_EXT_PHY_MDIO_BUS == 1U
+	/* External PHY is on MDIO1; keep MDIO0 internal-only so floating p2-10/p2-11
+	 * pads cannot corrupt on-chip GEPHYs 0x0b..0x0d (matches zx279133-star-sg350h.dts).
+	 */
+	zx_pinctrl_mux_mdio1();
+#else
 	zx_pinctrl_mux_mdio0();
+#endif
 #if BOARD_PHY_RST_GPIO >= 0
 	(void)zx_pinctrl_mux_gpio((unsigned int)BOARD_PHY_RST_GPIO);
 	{
@@ -629,15 +636,25 @@ static bool zwrt_is_button_key_name(const char *s)
 	return zwrt_ci_match_any(s, "reset\0restore\0wps\0wlan\0wifi\0led\0btn\0key\0");
 }
 
+static inline bool zwrt_gpio0_key_blocked(void)
+{
+#if BOARD_LED_IS_SR || (BOARD_RESET_KEY_GPIO != 0)
+	return g_pre_snap.gpio0_strapped_low;
+#else
+	return false;
+#endif
+}
+
 static void zwrt_register_runtime_key(const char *nm, unsigned int gpio, bool active_low)
 {
 	u32 i;
 
-	if (gpio >= 80U || (gpio == 0U && g_pre_snap.gpio0_strapped_low))
+	if (gpio >= 80U || (gpio == 0U && zwrt_gpio0_key_blocked()))
 		return;
 	if (zx_pinctrl_mux_gpio(gpio) != 0)
 		return;
 	zx_gpio_set_input(gpio);
+	udelay(20);
 	for (i = 0; i < g_runtime_key_cnt; i++) {
 		if (g_runtime_keys[i].gpio == (u8)gpio)
 			return;
@@ -664,7 +681,7 @@ static void zwrt_discover_stock_fdt(void)
 	g_key_gpio       = BOARD_RESET_KEY_GPIO;
 	g_key_active_low = (BOARD_RESET_KEY_ACT_LOW != 0);
 	g_key_from_fdt   = false;
-	if (g_key_gpio == 0 && g_pre_snap.gpio0_strapped_low)
+	if (g_key_gpio == 0 && zwrt_gpio0_key_blocked())
 		g_key_gpio = -1;
 
 #if BOARD_KEY_COUNT > 0
@@ -712,7 +729,7 @@ static void zwrt_discover_stock_fdt(void)
 					bool al = (al_u != 0U);
 					zwrt_register_runtime_key(knm, g, al);
 					if ((g_key_gpio < 0 || zwrt_ci_match_any(knm, "reset\0restore\0")) &&
-					    g < 80U && !(g == 0U && g_pre_snap.gpio0_strapped_low)) {
+					    g < 80U && !(g == 0U && zwrt_gpio0_key_blocked())) {
 						g_key_gpio       = g_res;
 						g_key_active_low = al;
 						g_key_from_fdt   = true;
@@ -857,7 +874,14 @@ int board_init(void)
 	zwrt_capture_pre_snap();
 #if BOARD_IS_GENERIC_PROBE
 	/* Generic unknown-PCB probe: zero blind GPIO output driving */
+#if BOARD_EXT_PHY_MDIO_BUS == 1U
+	/* External PHY is on MDIO1; keep MDIO0 internal-only so floating p2-10/p2-11
+	 * pads cannot corrupt on-chip GEPHYs 0x0b..0x0d (matches zx279133-star-sg350h.dts).
+	 */
+	zx_pinctrl_mux_mdio1();
+#else
 	zx_pinctrl_mux_mdio0();
+#endif
 #else
 	/* Production & Per-Board PROBE-RO: apply DTS pad-cfg, release PHY_RST & init LEDs */
 	zx_board_apply_pinctrl_and_phy_release();
@@ -940,7 +964,7 @@ int board_late_init(void)
 		printf(BOARD_SLUG ": `httpd` arg -> launching background `httpd`\n");
 		env_set("bootcmd", "httpd");
 	} else if (g_boot_mode == 3) {
-		printf(BOARD_SLUG ": auto-directboot -> `zwrtboot auto` (5s LOS red blink + key/:37541)\n");
+		printf(BOARD_SLUG ": auto-directboot -> `zwrtboot auto` (5s LOS red blink + key/:37541/UART)\n");
 		env_set("bootcmd", "zwrtboot auto");
 	} else {
 		zwbm_set_reason("manual_shell");
@@ -1252,6 +1276,12 @@ static void probe_dump_mtd1_and_env(struct zwrt_probe_ctx *ctx)
 			break;
 		}
 	}
+#if BOARD_MTD1_SIZE == 0x00200000U
+	if (!s2_off) {
+		s2_off = 0x20000U;
+		memcpy(s2_m, "raw2", 5);
+	}
+#endif
 	if (!zx_nand_read_skip_bad(UBOOT_SLOT_A_OFF, 0x20000U, buf, 32U))
 		sa_mg = be32_to_cpu(*(const __be32 *)buf);
 	if (!zx_nand_read_skip_bad(UBOOT_SLOT_B_OFF, 0x20000U, buf, 32U))

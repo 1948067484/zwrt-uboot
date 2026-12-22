@@ -22,6 +22,8 @@ DECLARE_GLOBAL_DATA_PTR;
 
 struct zte_uart_plat {
 	void __iomem *base;
+	bool rx_valid;
+	u8 rx_byte;
 };
 
 bool g_zwrt_quiet_uart;
@@ -42,18 +44,42 @@ static int zte_serial_setbrg(struct udevice *dev, int baudrate)
 	return 0;
 }
 
+static bool zte_serial_poll_rx(struct zte_uart_plat *plat)
+{
+	unsigned int budget = 64U;
+
+	if (plat->rx_valid)
+		return true;
+	while (budget-- && !(readl(plat->base + ZTE_UART_FR) & ZTE_UART_FR_RXFE)) {
+		u32 val = readl(plat->base + ZTE_UART_DR);
+
+		if (val > 0xffU) {
+			writel(0xffffffffU, plat->base + ZTE_UART_ECR);
+			continue;
+		}
+		plat->rx_byte = (u8)(val & 0xffU);
+		plat->rx_valid = true;
+		return true;
+	}
+	return false;
+}
+
 static int zte_serial_pending(struct udevice *dev, bool input)
 {
 	struct zte_uart_plat *plat = dev_get_plat(dev);
-	u32 fr = readl(plat->base + ZTE_UART_FR);
 
-	if (input && (fr & ZTE_UART_FR_RXFE) && gd && (gd->flags & GD_FLG_RELOC)) {
+	if (!input)
+		return !!(readl(plat->base + ZTE_UART_FR) & ZTE_UART_FR_TXFF);
+
+	if (zte_serial_poll_rx(plat))
+		return 1;
+
+	if (gd && (gd->flags & GD_FLG_RELOC)) {
 		zx_eth_leds_idle_poll();
 		if (g_zwrt_cli_idle)
 			zwrt_bg_idle_poll();
 	}
-
-	return input ? !(fr & ZTE_UART_FR_RXFE) : !!(fr & ZTE_UART_FR_TXFF);
+	return 0;
 }
 
 static int zte_serial_putc(struct udevice *dev, const char ch)
@@ -71,9 +97,9 @@ static int zte_serial_putc(struct udevice *dev, const char ch)
 static int zte_serial_getc(struct udevice *dev)
 {
 	struct zte_uart_plat *plat = dev_get_plat(dev);
-	u32 val;
+	int ch;
 
-	if (readl(plat->base + ZTE_UART_FR) & ZTE_UART_FR_RXFE) {
+	if (!zte_serial_poll_rx(plat)) {
 		if (gd && (gd->flags & GD_FLG_RELOC)) {
 			zx_eth_leds_idle_poll();
 			if (g_zwrt_cli_idle)
@@ -81,12 +107,9 @@ static int zte_serial_getc(struct udevice *dev)
 		}
 		return -EAGAIN;
 	}
-	val = readl(plat->base + ZTE_UART_DR);
-	if (val > 0xff) {
-		writel(0xffffffffU, plat->base + ZTE_UART_ECR);
-		return -EAGAIN;
-	}
-	return (int)(val & 0xff);
+	ch = (int)plat->rx_byte;
+	plat->rx_valid = false;
+	return ch;
 }
 
 static int zte_serial_of_to_plat(struct udevice *dev)
