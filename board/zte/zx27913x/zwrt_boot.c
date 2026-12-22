@@ -402,12 +402,14 @@ static bool zwrt_capture_stage2_armv8_psci(void)
 
 	if (current_el() != 3)
 		return false;
-	if (g_orig_vbar_el3 >= 0x9c000800ULL && g_orig_vbar_el3 <= 0x9fff0000ULL) {
+	if (g_orig_vbar_el3 >= 0x80000800ULL && g_orig_vbar_el3 <= 0x9fff0000ULL) {
 		for (off = 0x800UL; off <= 0x1800UL; off += 0x800UL) {
 			if (decode_stage2_psci_at((ulong)g_orig_vbar_el3 - off))
 				return true;
 		}
 	}
+	if (decode_stage2_psci_at(0x88000000UL))
+		return true;
 	return decode_stage2_psci_at(0x84000000UL);
 }
 
