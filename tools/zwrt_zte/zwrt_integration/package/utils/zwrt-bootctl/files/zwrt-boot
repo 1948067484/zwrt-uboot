@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# ZWRT / OpenWrt Convenience Wrapper: `zwrt-boot recovery && reboot`
+set -e
+
+for bin in /usr/sbin/zwrt-bootctl /sbin/zwrt-bootctl "$(dirname "$0")/zwrt-bootctl" "$(dirname "$0")/zwrt-bootctl-linux-arm64"; do
+	if [ -x "$bin" ]; then
+		exec "$bin" "$@"
+	fi
+done
+
+echo "zwrt-boot: zwrt-bootctl binary not found" >&2
+exit 127

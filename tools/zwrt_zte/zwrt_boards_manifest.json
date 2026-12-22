@@ -1,0 +1,3355 @@
+{
+  "boards": [
+    {
+      "slug": "g7615av5",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_g7615av5",
+      "probe_target_name": "zte_g7615av5_probe",
+      "prod_defconfig": "zte_g7615av5_defconfig",
+      "probe_defconfig": "zte_g7615av5_probe_defconfig",
+      "prod_uimg_stem": "g7615av5-zx279133",
+      "probe_uimg_stem": "g7615av5-zx279133-probe-ro",
+      "probe_banner_name": "g7615av5 ZX279133 [PROBE-RO]",
+      "probe_prompt": "G7615AV5-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN G7615AV5"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_G7615AV5",
+      "dts_file": "zx279133-zte-g7615av5.dts",
+      "dts_sha256": "40539b2ecd7ae7752c2c5e9d7340a3b80e2b9c39042efd80d3773a299e735066",
+      "uboot_dts_stem": "zx279133-zte-g7615av5-uboot",
+      "model": "ZTE ZXHN G7615AV5",
+      "compatibles": [
+        "zte,g7615av5",
+        "zte,zxhn-g7615av5",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": 104,
+      "banner_name": "g7615av5 ZX279133",
+      "prompt": "G7615AV5-UBoot> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 1,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 0,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 16,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [
+        [
+          108,
+          579479696
+        ],
+        [
+          124,
+          579413154
+        ]
+      ],
+      "led_is_sr": 1,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 1,
+      "sr_role_bits": [
+        -1,
+        8,
+        9,
+        10,
+        2,
+        1,
+        0,
+        4,
+        11,
+        12,
+        13,
+        5,
+        3
+      ],
+      "sr_named_leds": [
+        {
+          "name": "usb",
+          "bit": 0,
+          "role": 6
+        },
+        {
+          "name": "wps",
+          "bit": 1,
+          "role": 5
+        },
+        {
+          "name": "wlan",
+          "bit": 2,
+          "role": 4
+        },
+        {
+          "name": "lan4",
+          "bit": 3,
+          "role": 12
+        },
+        {
+          "name": "phone",
+          "bit": 4,
+          "role": 7
+        },
+        {
+          "name": "lan3",
+          "bit": 5,
+          "role": 11
+        },
+        {
+          "name": "pon",
+          "bit": 8,
+          "role": 1
+        },
+        {
+          "name": "los",
+          "bit": 9,
+          "role": 2
+        },
+        {
+          "name": "net",
+          "bit": 10,
+          "role": 3
+        },
+        {
+          "name": "fttr",
+          "bit": 11,
+          "role": 8
+        },
+        {
+          "name": "lan1",
+          "bit": 12,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "bit": 13,
+          "role": 10
+        }
+      ],
+      "gpio_leds": [],
+      "keys": [
+        {
+          "name": "reset",
+          "gpio": 25,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        },
+        {
+          "name": "wps",
+          "gpio": 47,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        },
+        {
+          "name": "wlan",
+          "gpio": 48,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        }
+      ],
+      "reset_key_gpio": 25,
+      "reset_key_active_low": 1,
+      "fence_start": 24117248,
+      "fence_end": 268435456,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 0,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 227540992,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-g7615av5-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 227540992,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan",
+          "offset": 7340032,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "usercfg",
+          "offset": 9437184,
+          "size": 8388608,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "middle",
+          "offset": 17825792,
+          "size": 6291456,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "g7615v2",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_g7615v2",
+      "probe_target_name": "zte_g7615v2_probe",
+      "prod_defconfig": "zte_g7615v2_defconfig",
+      "probe_defconfig": "zte_g7615v2_probe_defconfig",
+      "prod_uimg_stem": "g7615v2-zx279133",
+      "probe_uimg_stem": "g7615v2-zx279133-probe-ro",
+      "probe_banner_name": "g7615v2 ZX279133 [PROBE-RO]",
+      "probe_prompt": "G7615V2-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN G7615V2"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_G7615V2",
+      "dts_file": "zx279133-zte-g7615v2.dts",
+      "dts_sha256": "712bd0708af9daf4ecef2c7265f62ea658f74b83089f03eaba461eb14d62c9b1",
+      "uboot_dts_stem": "zx279133-zte-g7615v2-uboot",
+      "model": "ZTE ZXHN G7615V2",
+      "compatibles": [
+        "zte,g7615v2",
+        "zte,zxhn-g7615v2",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": 77,
+      "banner_name": "g7615v2 ZX279133",
+      "prompt": "G7615V2-UBoot> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 1,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 0,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 16,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [
+        [
+          108,
+          579479696
+        ]
+      ],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [
+        {
+          "name": "power",
+          "gpio": 29,
+          "active_low": 1,
+          "default_on": 1,
+          "role": 0
+        },
+        {
+          "name": "pon",
+          "gpio": 28,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 1
+        },
+        {
+          "name": "los",
+          "gpio": 27,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 2
+        },
+        {
+          "name": "wlan",
+          "gpio": 22,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 4
+        },
+        {
+          "name": "wps",
+          "gpio": 5,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 5
+        },
+        {
+          "name": "usb",
+          "gpio": 13,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 6
+        },
+        {
+          "name": "phone",
+          "gpio": 26,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 7
+        },
+        {
+          "name": "lan1",
+          "gpio": 66,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "gpio": 67,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 10
+        },
+        {
+          "name": "lan3",
+          "gpio": 68,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 11
+        },
+        {
+          "name": "lan4",
+          "gpio": 69,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 12
+        }
+      ],
+      "keys": [
+        {
+          "name": "reset",
+          "gpio": 25,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        }
+      ],
+      "reset_key_gpio": 25,
+      "reset_key_active_low": 1,
+      "fence_start": 24117248,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 226492416,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-g7615v2-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 226492416,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan",
+          "offset": 7340032,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "usercfg",
+          "offset": 9437184,
+          "size": 8388608,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "preplugin",
+          "offset": 17825792,
+          "size": 6291456,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "bbt_reserved",
+          "offset": 267386880,
+          "size": 1048576,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "g7715v5",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_g7715v5",
+      "probe_target_name": "zte_g7715v5_probe",
+      "prod_defconfig": "zte_g7715v5_defconfig",
+      "probe_defconfig": "zte_g7715v5_probe_defconfig",
+      "prod_uimg_stem": "g7715v5-zx279133",
+      "probe_uimg_stem": "g7715v5-zx279133-probe-ro",
+      "probe_banner_name": "g7715v5 ZX279133 [PROBE-RO]",
+      "probe_prompt": "G7715V5-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN G7715V5"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_G7715V5",
+      "dts_file": "zx279133-zte-g7715v5.dts",
+      "dts_sha256": "f98c3fb948a234490b7544e6c32270a119665bdb3257b4fc1d7e0d995b3c79ea",
+      "uboot_dts_stem": "zx279133-zte-g7715v5-uboot",
+      "model": "ZTE ZXHN G7715V5",
+      "compatibles": [
+        "zte,g7715v5",
+        "zte,zxhn-g7715v5",
+        "zte,zx279133-g7715v5",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": -1,
+      "banner_name": "g7715v5 ZX279133",
+      "prompt": "G7715V5-UBoot> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 1,
+      "ssp0_cfg_default": 122,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 1,
+      "ge_silk_lan": [
+        4,
+        3,
+        2
+      ],
+      "phy_rst_gpio": -1,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [
+        {
+          "name": "power",
+          "gpio": 26,
+          "active_low": 1,
+          "default_on": 1,
+          "role": 0
+        },
+        {
+          "name": "pon",
+          "gpio": 48,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 1
+        },
+        {
+          "name": "los",
+          "gpio": 27,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 2
+        },
+        {
+          "name": "net",
+          "gpio": 28,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 3
+        },
+        {
+          "name": "fttr",
+          "gpio": 53,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 8
+        },
+        {
+          "name": "wlan",
+          "gpio": 6,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 4
+        },
+        {
+          "name": "wps",
+          "gpio": 50,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 5
+        },
+        {
+          "name": "usb",
+          "gpio": 47,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 6
+        },
+        {
+          "name": "phone",
+          "gpio": 22,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 7
+        },
+        {
+          "name": "lan1",
+          "gpio": 66,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "gpio": 69,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 10
+        },
+        {
+          "name": "lan3",
+          "gpio": 68,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 11
+        },
+        {
+          "name": "lan4",
+          "gpio": 67,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 12
+        }
+      ],
+      "keys": [],
+      "reset_key_gpio": -1,
+      "reset_key_active_low": 1,
+      "fence_start": 24117248,
+      "fence_end": 268435456,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 0,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 227540992,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-g7715v5-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 227540992,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan",
+          "offset": 7340032,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "usercfg",
+          "offset": 9437184,
+          "size": 8388608,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "middle",
+          "offset": 17825792,
+          "size": 6291456,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "f7005mv3",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_f7005mv3",
+      "probe_target_name": "zte_f7005mv3_probe",
+      "prod_defconfig": "zte_f7005mv3_defconfig",
+      "probe_defconfig": "zte_f7005mv3_probe_defconfig",
+      "prod_uimg_stem": "f7005mv3-zx279133",
+      "probe_uimg_stem": "f7005mv3-zx279133-probe-ro",
+      "probe_banner_name": "f7005mv3 ZX279133 [PROBE-RO]",
+      "probe_prompt": "F7005MV3-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN F7005MV3"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_F7005MV3",
+      "dts_file": "zx279133-zte-f7005mv3.dts",
+      "dts_sha256": "bc398a7a599465fb64f0abd4b230664df461b8956997aae402e80106191c77d1",
+      "uboot_dts_stem": "zx279133-zte-f7005mv3-uboot",
+      "model": "ZTE ZXHN F7005MV3",
+      "compatibles": [
+        "zte,f7005mv3",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": -1,
+      "banner_name": "f7005mv3 ZX279133",
+      "prompt": "F7005MV3-UBoot> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 8,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [
+        [
+          88,
+          579084450
+        ],
+        [
+          108,
+          579479696
+        ]
+      ],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [
+        {
+          "name": "power",
+          "gpio": 38,
+          "active_low": 1,
+          "default_on": 1,
+          "role": 0
+        },
+        {
+          "name": "pon",
+          "gpio": 62,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 1
+        },
+        {
+          "name": "los",
+          "gpio": 64,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 2
+        },
+        {
+          "name": "usb1",
+          "gpio": 37,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 6
+        },
+        {
+          "name": "usb2",
+          "gpio": 6,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 6
+        },
+        {
+          "name": "lan1",
+          "gpio": 66,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "gpio": 67,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 10
+        },
+        {
+          "name": "lan3",
+          "gpio": 68,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 11
+        },
+        {
+          "name": "lan4",
+          "gpio": 69,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 12
+        }
+      ],
+      "keys": [
+        {
+          "name": "reset",
+          "gpio": 4,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        }
+      ],
+      "reset_key_gpio": 4,
+      "reset_key_active_low": 1,
+      "fence_start": 7340032,
+      "fence_end": 268435456,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 0,
+      "def_kern_off": 7340032,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 24117248,
+      "def_ubi_size": 244318208,
+      "bootmeta_off": 23068672,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-f7005mv3-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 7340032,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 24117248,
+          "size": 244318208,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "f7005tv3",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_f7005tv3",
+      "probe_target_name": "zte_f7005tv3_probe",
+      "prod_defconfig": "zte_f7005tv3_defconfig",
+      "probe_defconfig": "zte_f7005tv3_probe_defconfig",
+      "prod_uimg_stem": "f7005tv3-zx279133",
+      "probe_uimg_stem": "f7005tv3-zx279133-probe-ro",
+      "probe_banner_name": "f7005tv3 ZX279133 [PROBE-RO]",
+      "probe_prompt": "F7005TV3-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN F7005TV3"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_F7005TV3",
+      "dts_file": "zx279133-zte-f7005tv3.dts",
+      "dts_sha256": "569e4a3dd5d2240787144a39cb52aadeecf8f001f2ba7471965593e0c0058203",
+      "uboot_dts_stem": "zx279133-zte-f7005tv3-uboot",
+      "model": "ZTE ZXHN F7005TV3",
+      "compatibles": [
+        "zte,f7005tv3",
+        "zte,zxhn-f7005tv3",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": 4,
+      "banner_name": "f7005tv3 ZX279133",
+      "prompt": "F7005TV3-UBoot> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 8,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [
+        [
+          88,
+          579084450
+        ],
+        [
+          108,
+          579479696
+        ]
+      ],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [
+        {
+          "name": "power",
+          "gpio": 38,
+          "active_low": 1,
+          "default_on": 1,
+          "role": 0
+        },
+        {
+          "name": "pon",
+          "gpio": 62,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 1
+        },
+        {
+          "name": "lan1",
+          "gpio": 66,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "gpio": 67,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 10
+        },
+        {
+          "name": "lan3",
+          "gpio": 68,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 11
+        },
+        {
+          "name": "lan4",
+          "gpio": 69,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 12
+        }
+      ],
+      "keys": [
+        {
+          "name": "reset",
+          "gpio": 4,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        }
+      ],
+      "reset_key_gpio": 4,
+      "reset_key_active_low": 1,
+      "fence_start": 24117248,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 226492416,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-f7005tv3-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 226492416,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 4194304,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan",
+          "offset": 9437184,
+          "size": 4194304,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "usercfg",
+          "offset": 13631488,
+          "size": 8388608,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "dbus",
+          "offset": 22020096,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "bbt_reserved",
+          "offset": 267386880,
+          "size": 1048576,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "f7015mv3",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_f7015mv3",
+      "probe_target_name": "zte_f7015mv3_probe",
+      "prod_defconfig": "zte_f7015mv3_defconfig",
+      "probe_defconfig": "zte_f7015mv3_probe_defconfig",
+      "prod_uimg_stem": "f7015mv3-zx279133",
+      "probe_uimg_stem": "f7015mv3-zx279133-probe-ro",
+      "probe_banner_name": "f7015mv3 ZX279133 [PROBE-RO]",
+      "probe_prompt": "F7015MV3-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN F7015MV3"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_F7015MV3",
+      "dts_file": "zx279133-zte-f7015mv3.dts",
+      "dts_sha256": "8255c1a3ed31d7d6cbf26be797bea721a97cd38e3749c57430e3e76775af51af",
+      "uboot_dts_stem": "zx279133-zte-f7015mv3-uboot",
+      "model": "ZTE ZXHN F7015MV3",
+      "compatibles": [
+        "zte,f7015mv3",
+        "zte,zxhn-f7015mv3",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": 2,
+      "banner_name": "f7015mv3 ZX279133",
+      "prompt": "F7015MV3-UBoot> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 8,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [
+        [
+          88,
+          579084450
+        ],
+        [
+          108,
+          579479696
+        ]
+      ],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [
+        {
+          "name": "pon",
+          "gpio": 62,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 1
+        },
+        {
+          "name": "lan1",
+          "gpio": 66,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "gpio": 67,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 10
+        },
+        {
+          "name": "lan3",
+          "gpio": 68,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 11
+        },
+        {
+          "name": "lan4",
+          "gpio": 69,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 12
+        }
+      ],
+      "keys": [],
+      "reset_key_gpio": -1,
+      "reset_key_active_low": 1,
+      "fence_start": 24117248,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 226492416,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-f7015mv3-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 226492416,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan",
+          "offset": 7340032,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "usercfg",
+          "offset": 9437184,
+          "size": 8388608,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "middle",
+          "offset": 17825792,
+          "size": 6291456,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "bbt_reserved",
+          "offset": 267386880,
+          "size": 1048576,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "f7015tv3",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_f7015tv3",
+      "probe_target_name": "zte_f7015tv3_probe",
+      "prod_defconfig": "zte_f7015tv3_defconfig",
+      "probe_defconfig": "zte_f7015tv3_probe_defconfig",
+      "prod_uimg_stem": "f7015tv3-zx279133",
+      "probe_uimg_stem": "f7015tv3-zx279133-probe-ro",
+      "probe_banner_name": "f7015tv3 ZX279133 [PROBE-RO]",
+      "probe_prompt": "F7015TV3-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN F7015TV3"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_F7015TV3",
+      "dts_file": "zx279133-zte-f7015tv3.dts",
+      "dts_sha256": "45bc07105a793402f85b6e6cd7a8fb3a875e494fd3aba68fd2598cf7ec8b7430",
+      "uboot_dts_stem": "zx279133-zte-f7015tv3-uboot",
+      "model": "ZTE ZXHN F7015TV3",
+      "compatibles": [
+        "zte,f7015tv3",
+        "zte,zxhn-f7015tv3",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": -1,
+      "banner_name": "f7015tv3 ZX279133",
+      "prompt": "F7015TV3-UBoot> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 8,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [
+        [
+          88,
+          579084450
+        ],
+        [
+          108,
+          579479696
+        ]
+      ],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [
+        {
+          "name": "pon",
+          "gpio": 62,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 1
+        },
+        {
+          "name": "lan1",
+          "gpio": 66,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "gpio": 67,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 10
+        },
+        {
+          "name": "lan3",
+          "gpio": 68,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 11
+        },
+        {
+          "name": "lan4",
+          "gpio": 69,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 12
+        }
+      ],
+      "keys": [],
+      "reset_key_gpio": -1,
+      "reset_key_active_low": 1,
+      "fence_start": 9437184,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 9437184,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 26214400,
+      "def_ubi_size": 241172480,
+      "bootmeta_off": 25165824,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-f7015tv3-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 9437184,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 26214400,
+          "size": 241172480,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 4194304,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "f7015uv3b",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_f7015uv3b",
+      "probe_target_name": "zte_f7015uv3b_probe",
+      "prod_defconfig": "zte_f7015uv3b_defconfig",
+      "probe_defconfig": "zte_f7015uv3b_probe_defconfig",
+      "prod_uimg_stem": "f7015uv3b-zx279133",
+      "probe_uimg_stem": "f7015uv3b-zx279133-probe-ro",
+      "probe_banner_name": "f7015uv3b ZX279133 [PROBE-RO]",
+      "probe_prompt": "F7015UV3B-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN F7015UV3b"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_F7015UV3B",
+      "dts_file": "zx279133-zte-f7015uv3b.dts",
+      "dts_sha256": "56a2868a428e55f3074b9a10d5de62c1d76b955694832d403073dbb4bf0f33de",
+      "uboot_dts_stem": "zx279133-zte-f7015uv3b-uboot",
+      "model": "ZTE ZXHN F7015UV3b",
+      "compatibles": [
+        "zte,f7015uv3b",
+        "zte,zxhn-f7015uv3b",
+        "zte,f7015uv3",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": 80,
+      "banner_name": "f7015uv3b ZX279133",
+      "prompt": "F7015UV3B-UBoot> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 8,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [
+        [
+          88,
+          579084450
+        ],
+        [
+          108,
+          579479696
+        ]
+      ],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [
+        {
+          "name": "pon",
+          "gpio": 62,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 1
+        },
+        {
+          "name": "lan1",
+          "gpio": 66,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "gpio": 67,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 10
+        },
+        {
+          "name": "lan3",
+          "gpio": 68,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 11
+        },
+        {
+          "name": "lan4",
+          "gpio": 69,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 12
+        }
+      ],
+      "keys": [],
+      "reset_key_gpio": -1,
+      "reset_key_active_low": 1,
+      "fence_start": 24117248,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 226492416,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-f7015uv3b-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 226492416,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan",
+          "offset": 7340032,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "usercfg",
+          "offset": 9437184,
+          "size": 8388608,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "preplugin",
+          "offset": 17825792,
+          "size": 6291456,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "bbt_reserved",
+          "offset": 267386880,
+          "size": 1048576,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "f7615mv3",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_f7615mv3",
+      "probe_target_name": "zte_f7615mv3_probe",
+      "prod_defconfig": "zte_f7615mv3_defconfig",
+      "probe_defconfig": "zte_f7615mv3_probe_defconfig",
+      "prod_uimg_stem": "f7615mv3-zx279133",
+      "probe_uimg_stem": "f7615mv3-zx279133-probe-ro",
+      "probe_banner_name": "f7615mv3 ZX279133 [PROBE-RO]",
+      "probe_prompt": "F7615MV3-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN F7615MV3"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_F7615MV3",
+      "dts_file": "zx279133-zte-f7615mv3.dts",
+      "dts_sha256": "d7ea847dc4c0774623d0a28f34ee92f2c460b5e41ff2dfb2cba349e490d7ef23",
+      "uboot_dts_stem": "zx279133-zte-f7615mv3-uboot",
+      "model": "ZTE ZXHN F7615MV3",
+      "compatibles": [
+        "zte,f7615mv3",
+        "zte,zxhn-f7615mv3",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": 29,
+      "banner_name": "f7615mv3 ZX279133",
+      "prompt": "F7615MV3-UBoot> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 16,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [
+        [
+          108,
+          579479696
+        ]
+      ],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [
+        {
+          "name": "lan1",
+          "gpio": 66,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "gpio": 67,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 10
+        },
+        {
+          "name": "lan3",
+          "gpio": 68,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 11
+        },
+        {
+          "name": "lan4",
+          "gpio": 69,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 12
+        },
+        {
+          "name": "power",
+          "gpio": 1,
+          "active_low": 1,
+          "default_on": 1,
+          "role": 0
+        },
+        {
+          "name": "wlan",
+          "gpio": 2,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 4
+        },
+        {
+          "name": "los",
+          "gpio": 5,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 2
+        },
+        {
+          "name": "usb1",
+          "gpio": 13,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 6
+        },
+        {
+          "name": "usb2",
+          "gpio": 6,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 6
+        },
+        {
+          "name": "pon",
+          "gpio": 23,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 1
+        },
+        {
+          "name": "wps",
+          "gpio": 29,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 5
+        }
+      ],
+      "keys": [],
+      "reset_key_gpio": -1,
+      "reset_key_active_low": 1,
+      "fence_start": 24117248,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 226492416,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-f7615mv3-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 226492416,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan",
+          "offset": 7340032,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "usercfg",
+          "offset": 9437184,
+          "size": 8388608,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "middle",
+          "offset": 17825792,
+          "size": 6291456,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "bbt_reserved",
+          "offset": 267386880,
+          "size": 1048576,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "f7615mv30",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_f7615mv30",
+      "probe_target_name": "zte_f7615mv30_probe",
+      "prod_defconfig": "zte_f7615mv30_defconfig",
+      "probe_defconfig": "zte_f7615mv30_probe_defconfig",
+      "prod_uimg_stem": "f7615mv30-zx279133",
+      "probe_uimg_stem": "f7615mv30-zx279133-probe-ro",
+      "probe_banner_name": "f7615mv30 ZX279133 [PROBE-RO]",
+      "probe_prompt": "F7615MV30-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN F7615MV30"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_F7615MV30",
+      "dts_file": "zx279133-zte-f7615mv30.dts",
+      "dts_sha256": "c10ceb3139c4f99c6e3d9fb2e959386caef489f15dfe6c11126156fbe5735d53",
+      "uboot_dts_stem": "zx279133-zte-f7615mv30-uboot",
+      "model": "ZTE ZXHN F7615MV30",
+      "compatibles": [
+        "zte,f7615mv30",
+        "zte,zxhn-f7615mv30",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": 83,
+      "banner_name": "f7615mv30 ZX279133",
+      "prompt": "F7615MV30-UBoot> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 16,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [
+        [
+          108,
+          579479696
+        ]
+      ],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [
+        {
+          "name": "lan1",
+          "gpio": 66,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "gpio": 67,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 10
+        },
+        {
+          "name": "lan3",
+          "gpio": 68,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 11
+        },
+        {
+          "name": "lan4",
+          "gpio": 69,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 12
+        },
+        {
+          "name": "wps",
+          "gpio": 29,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 5
+        },
+        {
+          "name": "power",
+          "gpio": 1,
+          "active_low": 1,
+          "default_on": 1,
+          "role": 0
+        },
+        {
+          "name": "pon",
+          "gpio": 23,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 1
+        },
+        {
+          "name": "los",
+          "gpio": 5,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 2
+        },
+        {
+          "name": "wlan",
+          "gpio": 2,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 4
+        },
+        {
+          "name": "usb1",
+          "gpio": 13,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 6
+        },
+        {
+          "name": "usb2",
+          "gpio": 6,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 6
+        }
+      ],
+      "keys": [
+        {
+          "name": "reset",
+          "gpio": 0,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        },
+        {
+          "name": "wps",
+          "gpio": 30,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        }
+      ],
+      "reset_key_gpio": 0,
+      "reset_key_active_low": 1,
+      "fence_start": 24117248,
+      "fence_end": 268435456,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 0,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 227540992,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-f7615mv30-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 227540992,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan",
+          "offset": 7340032,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "usercfg",
+          "offset": 9437184,
+          "size": 8388608,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "middle",
+          "offset": 17825792,
+          "size": 6291456,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "f7615uv3b",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_f7615uv3b",
+      "probe_target_name": "zte_f7615uv3b_probe",
+      "prod_defconfig": "zte_f7615uv3b_defconfig",
+      "probe_defconfig": "zte_f7615uv3b_probe_defconfig",
+      "prod_uimg_stem": "f7615uv3b-zx279133",
+      "probe_uimg_stem": "f7615uv3b-zx279133-probe-ro",
+      "probe_banner_name": "f7615uv3b ZX279133 [PROBE-RO]",
+      "probe_prompt": "F7615UV3B-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN F7615UV3b"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_F7615UV3B",
+      "dts_file": "zx279133-zte-f7615uv3b.dts",
+      "dts_sha256": "1dbe61633615c8f84067a470b6b6874c088be26dcb4bb2b8b56f84f631e6cc08",
+      "uboot_dts_stem": "zx279133-zte-f7615uv3b-uboot",
+      "model": "ZTE ZXHN F7615UV3b",
+      "compatibles": [
+        "zte,f7615uv3b",
+        "zte,zxhn-f7615uv3b",
+        "zte,f7615uv3",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": 63,
+      "banner_name": "f7615uv3b ZX279133",
+      "prompt": "F7615UV3B-UBoot> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 8,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [
+        [
+          108,
+          579479696
+        ]
+      ],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [
+        {
+          "name": "lan1",
+          "gpio": 66,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "gpio": 67,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 10
+        },
+        {
+          "name": "lan3",
+          "gpio": 68,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 11
+        },
+        {
+          "name": "lan4",
+          "gpio": 69,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 12
+        }
+      ],
+      "keys": [],
+      "reset_key_gpio": -1,
+      "reset_key_active_low": 1,
+      "fence_start": 24117248,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 226492416,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-f7615uv3b-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 226492416,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan",
+          "offset": 7340032,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "usercfg",
+          "offset": 9437184,
+          "size": 8388608,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "preplugin",
+          "offset": 17825792,
+          "size": 6291456,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "bbt_reserved",
+          "offset": 267386880,
+          "size": 1048576,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "g7615",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_g7615",
+      "probe_target_name": "zte_g7615_probe",
+      "prod_defconfig": "zte_g7615_defconfig",
+      "probe_defconfig": "zte_g7615_probe_defconfig",
+      "prod_uimg_stem": "g7615-zx279132",
+      "probe_uimg_stem": "g7615-zx279132-probe-ro",
+      "probe_banner_name": "g7615 ZX279132 [PROBE-RO]",
+      "probe_prompt": "G7615-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN G7615 V1 CU (vid=57)",
+        "ZTE ZXHN G7615 V1 CT (vid=91/141)",
+        "ZTE ZXHN G7615 V1 CMCC",
+        "CMCC FTTR HX5-FM1Pro (vid=155)"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_G7615",
+      "dts_file": "zx279132-zte-g7615.dts",
+      "dts_sha256": "a97a32134a9f78fb7322363d7eec0ea4c06eb2f30ceba5fe29f215a1f55ffa44",
+      "uboot_dts_stem": "zx279132-zte-g7615-uboot",
+      "model": "ZTE ZXHN G7615",
+      "compatibles": [
+        "zte,g7615",
+        "zte,g7615-cu",
+        "zte,g7615-ct",
+        "zte,g7615-cmcc",
+        "zte,hx5-fm1pro",
+        "zte,zx279132"
+      ],
+      "soc": "ZX279132",
+      "is_zx279132": 1,
+      "bdinfo_vid": 57,
+      "banner_name": "g7615 ZX279132",
+      "prompt": "G7615-UBoot> ",
+      "secmon_start": 2667053056,
+      "sfc_cs_off": 60,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 1,
+      "primary_hw_port": 6,
+      "serdes_lane": 1,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 36,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 1,
+      "pad_cfg": [],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [
+        {
+          "name": "power",
+          "gpio": 50,
+          "active_low": 1,
+          "default_on": 1,
+          "role": 0
+        },
+        {
+          "name": "pon",
+          "gpio": 29,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 1
+        },
+        {
+          "name": "los",
+          "gpio": 30,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 2
+        },
+        {
+          "name": "net",
+          "gpio": 23,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 3
+        },
+        {
+          "name": "lan1",
+          "gpio": 37,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 9
+        },
+        {
+          "name": "lan2",
+          "gpio": 69,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 10
+        },
+        {
+          "name": "lan3",
+          "gpio": 70,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 11
+        },
+        {
+          "name": "lan4",
+          "gpio": 71,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 12
+        },
+        {
+          "name": "usb",
+          "gpio": 65,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 6
+        },
+        {
+          "name": "wlan",
+          "gpio": 47,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 4
+        },
+        {
+          "name": "wps",
+          "gpio": 38,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 5
+        },
+        {
+          "name": "phone",
+          "gpio": 13,
+          "active_low": 1,
+          "default_on": 0,
+          "role": 7
+        }
+      ],
+      "keys": [
+        {
+          "name": "reset",
+          "gpio": 26,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        },
+        {
+          "name": "wps",
+          "gpio": 20,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        },
+        {
+          "name": "wlan",
+          "gpio": 1,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        }
+      ],
+      "reset_key_gpio": 26,
+      "reset_key_active_low": 1,
+      "fence_start": 13631488,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 13631488,
+      "def_kern_size": 12582912,
+      "def_ubi_off": 27262976,
+      "def_ubi_size": 109051904,
+      "bootmeta_off": 2752512,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-g7615-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 13631488,
+          "size": 12582912,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "rootfs",
+          "offset": 27262976,
+          "size": 109051904,
+          "dts_read_only": false,
+          "is_ubi": true
+        },
+        {
+          "name": "rootfs_data",
+          "offset": 136314880,
+          "size": 131072000,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan",
+          "offset": 7340032,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan_ext",
+          "offset": 9437184,
+          "size": 4194304,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "bbt_reserved",
+          "offset": 267386880,
+          "size": 1048576,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    }
+  ],
+  "per_board_probe_targets": [
+    {
+      "slug": "g7615av5_probe",
+      "board_slug": "g7615av5",
+      "target_name": "zte_g7615av5_probe",
+      "defconfig": "zte_g7615av5_probe_defconfig",
+      "uimg_stem": "g7615av5-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN G7615AV5 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "g7615v2_probe",
+      "board_slug": "g7615v2",
+      "target_name": "zte_g7615v2_probe",
+      "defconfig": "zte_g7615v2_probe_defconfig",
+      "uimg_stem": "g7615v2-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN G7615V2 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "g7715v5_probe",
+      "board_slug": "g7715v5",
+      "target_name": "zte_g7715v5_probe",
+      "defconfig": "zte_g7715v5_probe_defconfig",
+      "uimg_stem": "g7715v5-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN G7715V5 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7005mv3_probe",
+      "board_slug": "f7005mv3",
+      "target_name": "zte_f7005mv3_probe",
+      "defconfig": "zte_f7005mv3_probe_defconfig",
+      "uimg_stem": "f7005mv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7005MV3 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7005tv3_probe",
+      "board_slug": "f7005tv3",
+      "target_name": "zte_f7005tv3_probe",
+      "defconfig": "zte_f7005tv3_probe_defconfig",
+      "uimg_stem": "f7005tv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7005TV3 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7015mv3_probe",
+      "board_slug": "f7015mv3",
+      "target_name": "zte_f7015mv3_probe",
+      "defconfig": "zte_f7015mv3_probe_defconfig",
+      "uimg_stem": "f7015mv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7015MV3 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7015tv3_probe",
+      "board_slug": "f7015tv3",
+      "target_name": "zte_f7015tv3_probe",
+      "defconfig": "zte_f7015tv3_probe_defconfig",
+      "uimg_stem": "f7015tv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7015TV3 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7015uv3b_probe",
+      "board_slug": "f7015uv3b",
+      "target_name": "zte_f7015uv3b_probe",
+      "defconfig": "zte_f7015uv3b_probe_defconfig",
+      "uimg_stem": "f7015uv3b-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7015UV3b [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7615mv3_probe",
+      "board_slug": "f7615mv3",
+      "target_name": "zte_f7615mv3_probe",
+      "defconfig": "zte_f7615mv3_probe_defconfig",
+      "uimg_stem": "f7615mv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7615MV3 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7615mv30_probe",
+      "board_slug": "f7615mv30",
+      "target_name": "zte_f7615mv30_probe",
+      "defconfig": "zte_f7615mv30_probe_defconfig",
+      "uimg_stem": "f7615mv30-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7615MV30 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7615uv3b_probe",
+      "board_slug": "f7615uv3b",
+      "target_name": "zte_f7615uv3b_probe",
+      "defconfig": "zte_f7615uv3b_probe_defconfig",
+      "uimg_stem": "f7615uv3b-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7615UV3b [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "g7615_probe",
+      "board_slug": "g7615",
+      "target_name": "zte_g7615_probe",
+      "defconfig": "zte_g7615_probe_defconfig",
+      "uimg_stem": "g7615-zx279132-probe-ro",
+      "soc": "ZX279132",
+      "is_zx279132": 1,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN G7615 [Per-Board PROBE-RO]"
+    }
+  ],
+  "generic_probe_targets": [
+    {
+      "slug": "zx279133_probe",
+      "is_probe_edition": 1,
+      "is_generic_probe": 1,
+      "target_name": "zte_zx279133_probe",
+      "prod_defconfig": null,
+      "probe_defconfig": "zte_zx279133_probe_defconfig",
+      "probe_uimg_stem": "zx279133-probe",
+      "probe_banner_name": "zx279133-probe ZX279133 [PROBE-RO]",
+      "probe_prompt": "ZWRT-133-PROBE> ",
+      "kconfig_sym": "ZWRT_BOARD_ZX279133_PROBE",
+      "dts_file": "zx279133.dtsi (probe-ro)",
+      "dts_sha256": "probe-ro-generic",
+      "uboot_dts_stem": "zx279133-zte-probe-uboot",
+      "model": "ZTE ZX279133 Hardware Adaptation Probe (Read-Only)",
+      "compatibles": [
+        "zte,zx279133-probe",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": -1,
+      "banner_name": "zx279133-probe ZX279133 [PROBE-RO]",
+      "prompt": "ZWRT-133-PROBE> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 1,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": -1,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 1,
+      "pad_cfg": [],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [],
+      "keys": [],
+      "reset_key_gpio": -1,
+      "reset_key_active_low": 1,
+      "fence_start": 267386880,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 226492416,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "probe-ro-zx279133",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 226492416,
+          "dts_read_only": true,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "zx279132_probe",
+      "is_probe_edition": 1,
+      "is_generic_probe": 1,
+      "target_name": "zte_zx279132_probe",
+      "prod_defconfig": null,
+      "probe_defconfig": "zte_zx279132_probe_defconfig",
+      "probe_uimg_stem": "zx279132-probe",
+      "probe_banner_name": "zx279132-probe ZX279132 [PROBE-RO]",
+      "probe_prompt": "ZWRT-132-PROBE> ",
+      "kconfig_sym": "ZWRT_BOARD_ZX279132_PROBE",
+      "dts_file": "zx279132.dtsi (probe-ro)",
+      "dts_sha256": "probe-ro-generic",
+      "uboot_dts_stem": "zx279132-zte-probe-uboot",
+      "model": "ZTE ZX279132 Hardware Adaptation Probe (Read-Only)",
+      "compatibles": [
+        "zte,zx279132-probe",
+        "zte,zx279132"
+      ],
+      "soc": "ZX279132",
+      "is_zx279132": 1,
+      "bdinfo_vid": -1,
+      "banner_name": "zx279132-probe ZX279132 [PROBE-RO]",
+      "prompt": "ZWRT-132-PROBE> ",
+      "secmon_start": 2667053056,
+      "sfc_cs_off": 60,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 1,
+      "primary_hw_port": 6,
+      "serdes_lane": 1,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": -1,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 1,
+      "pad_cfg": [],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [],
+      "keys": [],
+      "reset_key_gpio": -1,
+      "reset_key_active_low": 1,
+      "fence_start": 267386880,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 226492416,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "probe-ro-zx279132",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 226492416,
+          "dts_read_only": true,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    }
+  ],
+  "probe_targets": [
+    {
+      "slug": "g7615av5_probe",
+      "board_slug": "g7615av5",
+      "target_name": "zte_g7615av5_probe",
+      "defconfig": "zte_g7615av5_probe_defconfig",
+      "uimg_stem": "g7615av5-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN G7615AV5 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "g7615v2_probe",
+      "board_slug": "g7615v2",
+      "target_name": "zte_g7615v2_probe",
+      "defconfig": "zte_g7615v2_probe_defconfig",
+      "uimg_stem": "g7615v2-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN G7615V2 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "g7715v5_probe",
+      "board_slug": "g7715v5",
+      "target_name": "zte_g7715v5_probe",
+      "defconfig": "zte_g7715v5_probe_defconfig",
+      "uimg_stem": "g7715v5-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN G7715V5 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7005mv3_probe",
+      "board_slug": "f7005mv3",
+      "target_name": "zte_f7005mv3_probe",
+      "defconfig": "zte_f7005mv3_probe_defconfig",
+      "uimg_stem": "f7005mv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7005MV3 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7005tv3_probe",
+      "board_slug": "f7005tv3",
+      "target_name": "zte_f7005tv3_probe",
+      "defconfig": "zte_f7005tv3_probe_defconfig",
+      "uimg_stem": "f7005tv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7005TV3 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7015mv3_probe",
+      "board_slug": "f7015mv3",
+      "target_name": "zte_f7015mv3_probe",
+      "defconfig": "zte_f7015mv3_probe_defconfig",
+      "uimg_stem": "f7015mv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7015MV3 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7015tv3_probe",
+      "board_slug": "f7015tv3",
+      "target_name": "zte_f7015tv3_probe",
+      "defconfig": "zte_f7015tv3_probe_defconfig",
+      "uimg_stem": "f7015tv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7015TV3 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7015uv3b_probe",
+      "board_slug": "f7015uv3b",
+      "target_name": "zte_f7015uv3b_probe",
+      "defconfig": "zte_f7015uv3b_probe_defconfig",
+      "uimg_stem": "f7015uv3b-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7015UV3b [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7615mv3_probe",
+      "board_slug": "f7615mv3",
+      "target_name": "zte_f7615mv3_probe",
+      "defconfig": "zte_f7615mv3_probe_defconfig",
+      "uimg_stem": "f7615mv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7615MV3 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7615mv30_probe",
+      "board_slug": "f7615mv30",
+      "target_name": "zte_f7615mv30_probe",
+      "defconfig": "zte_f7615mv30_probe_defconfig",
+      "uimg_stem": "f7615mv30-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7615MV30 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7615uv3b_probe",
+      "board_slug": "f7615uv3b",
+      "target_name": "zte_f7615uv3b_probe",
+      "defconfig": "zte_f7615uv3b_probe_defconfig",
+      "uimg_stem": "f7615uv3b-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7615UV3b [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "g7615_probe",
+      "board_slug": "g7615",
+      "target_name": "zte_g7615_probe",
+      "defconfig": "zte_g7615_probe_defconfig",
+      "uimg_stem": "g7615-zx279132-probe-ro",
+      "soc": "ZX279132",
+      "is_zx279132": 1,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN G7615 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "zx279133_probe",
+      "is_probe_edition": 1,
+      "is_generic_probe": 1,
+      "target_name": "zte_zx279133_probe",
+      "prod_defconfig": null,
+      "probe_defconfig": "zte_zx279133_probe_defconfig",
+      "probe_uimg_stem": "zx279133-probe",
+      "probe_banner_name": "zx279133-probe ZX279133 [PROBE-RO]",
+      "probe_prompt": "ZWRT-133-PROBE> ",
+      "kconfig_sym": "ZWRT_BOARD_ZX279133_PROBE",
+      "dts_file": "zx279133.dtsi (probe-ro)",
+      "dts_sha256": "probe-ro-generic",
+      "uboot_dts_stem": "zx279133-zte-probe-uboot",
+      "model": "ZTE ZX279133 Hardware Adaptation Probe (Read-Only)",
+      "compatibles": [
+        "zte,zx279133-probe",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "bdinfo_vid": -1,
+      "banner_name": "zx279133-probe ZX279133 [PROBE-RO]",
+      "prompt": "ZWRT-133-PROBE> ",
+      "secmon_start": 2683764736,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 1,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": -1,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 1,
+      "pad_cfg": [],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [],
+      "keys": [],
+      "reset_key_gpio": -1,
+      "reset_key_active_low": 1,
+      "fence_start": 267386880,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 226492416,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "probe-ro-zx279133",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 226492416,
+          "dts_read_only": true,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
+      "slug": "zx279132_probe",
+      "is_probe_edition": 1,
+      "is_generic_probe": 1,
+      "target_name": "zte_zx279132_probe",
+      "prod_defconfig": null,
+      "probe_defconfig": "zte_zx279132_probe_defconfig",
+      "probe_uimg_stem": "zx279132-probe",
+      "probe_banner_name": "zx279132-probe ZX279132 [PROBE-RO]",
+      "probe_prompt": "ZWRT-132-PROBE> ",
+      "kconfig_sym": "ZWRT_BOARD_ZX279132_PROBE",
+      "dts_file": "zx279132.dtsi (probe-ro)",
+      "dts_sha256": "probe-ro-generic",
+      "uboot_dts_stem": "zx279132-zte-probe-uboot",
+      "model": "ZTE ZX279132 Hardware Adaptation Probe (Read-Only)",
+      "compatibles": [
+        "zte,zx279132-probe",
+        "zte,zx279132"
+      ],
+      "soc": "ZX279132",
+      "is_zx279132": 1,
+      "bdinfo_vid": -1,
+      "banner_name": "zx279132-probe ZX279132 [PROBE-RO]",
+      "prompt": "ZWRT-132-PROBE> ",
+      "secmon_start": 2667053056,
+      "sfc_cs_off": 60,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 1,
+      "primary_hw_port": 6,
+      "serdes_lane": 1,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": -1,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 1,
+      "pad_cfg": [],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [],
+      "keys": [],
+      "reset_key_gpio": -1,
+      "reset_key_active_low": 1,
+      "fence_start": 267386880,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 226492416,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "probe-ro-zx279132",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 226492416,
+          "dts_read_only": true,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    }
+  ]
+}

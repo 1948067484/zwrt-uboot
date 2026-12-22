@@ -1,0 +1,31 @@
+menu "ZWRT ZTE ZX279133 / ZX279132 U-Boot v2026.10 Options"
+	depends on TARGET_zte_zx279133
+
+config UBOOT_ZTE_DEFAULT_IP
+	string "Default U-Boot Web/TFTP Recovery LAN IPv4 (192.168.<0..254>.1)"
+	default "192.168.1.1"
+	help
+	  Sets the default persistent recovery IP patched into the ZWRTIP0 record
+	  of each compiled 256 KiB U-Boot uImage slot binary.
+
+config UBOOT_ZTE_BUILD_PROBE_IMAGES
+	bool "Also build generic unknown-PCB Read-Only Probe images (zx279133-probe & zx279132-probe)"
+	default y
+	help
+	  Every selected ZTE board already builds its own paired per-board PROBE-RO
+	  image (`u-boot-zte_<slug>_probe`) automatically. When enabled, also builds
+	  the two zero-GPIO-drive generic SoC probes for completely unknown PCBs.
+
+config UBOOT_ZTE_LOCAL_SRC_DIR
+	string "Optional external U-Boot v2026.10 source tree path (leave empty for bundled src/tarball)"
+	default ""
+
+config UBOOT_ZTE_STOCK_MTD1_PATH
+	string "Optional factory 3 MiB mtd1 backup path for automatic dual-slot mtd1 stitching"
+	default ""
+	help
+	  When set to a board's verified 3 MiB factory mtd1 backup, Package/u-boot/install
+	  automatically runs fail-closed `stitch_zte_mtd1.py` and emits a ready-to-flash
+	  dual-slot `*-mtd1-stitched.bin` alongside `*-u-boot.uimg` in BIN_DIR.
+
+endmenu

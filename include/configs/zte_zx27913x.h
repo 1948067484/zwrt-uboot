@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-2.0+ */
+#ifndef __ZTE_ZX27913X_H
+#define __ZTE_ZX27913X_H
+
+#define CFG_SYS_SDRAM_BASE		0x80000000UL
+#define CFG_SYS_INIT_RAM_ADDR		0x80f00000UL
+#define CFG_SYS_INIT_RAM_SIZE		0x00080000UL
+
+#endif /* __ZTE_ZX27913X_H */
