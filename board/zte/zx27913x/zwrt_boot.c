@@ -210,7 +210,7 @@ static noinline bool decode_stage2_psci_at(ulong cand_base)
 	bool has_ver = false, has_cpu_on = false;
 	ulong vec_vma = 0, msr_fn_vma = 0;
 
-	if ((cand_base & 0xfffUL) != 0 || cand_base < 0x80000000UL || cand_base > 0x9ff80000UL)
+	if ((cand_base & 0xfffUL) != 0 || cand_base < 0x80000000UL || cand_base > 0x9ffef000UL)
 		return false;
 	if (!is_arm64_uncond_branch(readl((const void *)cand_base)))
 		return false;
@@ -1400,6 +1400,21 @@ noinline int zwrt_boot_ram_image(const u8 *buf, u32 len, bool sync_dtb_parts)
 	if (!zwrt_psci_is_ready()) {
 		printf("zwrtboot: PSCI unverified\n");
 		return -EACCES;
+	}
+
+	/* If a CLI-loaded FIT sits inside the kernel/DTB/initrd staging arena
+	 * [0x80000000, 0x89000000), evacuate it to 0x91000000 first so early
+	 * DTB (0x83f00000..0x84000000) / initrd (0x85000000+) staging cannot
+	 * clobber k_data or r_data in place.
+	 */
+	if ((ulong)buf < 0x89000000UL && (ulong)buf + (ulong)len > 0x80000000UL) {
+		if (len > 0x06000000U) {
+			printf("zwrtboot: FIT too large to evacuate (%u)\n", len);
+			return -EINVAL;
+		}
+		memmove((void *)0x91000000UL, buf, len);
+		buf = (const u8 *)0x91000000UL;
+		fit = buf;
 	}
 
 	if (rd_le32_unaligned(buf) == 0x99999999U) {

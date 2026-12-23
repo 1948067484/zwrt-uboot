@@ -37,6 +37,11 @@
 
 ## 二、单可执行文件一键安装与设置
 
+> **⚠️ 未验证机型安全红线（必读）**：
+> - **仅「六、验证状态说明」中已标注实机验证通过的机型**建议直接执行 `--flash` 写入闪存。
+> - **所有未经实机证实的机型，请务必优先由具备 TTL 串口的机器按「四、TTL 串口零风险测试教程」进行纯内存加载测试（0 字节写 Flash，断电即恢复）**，确认 Flash 识别、网口/WebUI 与内核引导全部正常后再刷入闪存！
+> - 万一已在未验证机型上刷入且无法进入 WebUI，原厂一阶段 U-Boot 并未被改动任何字节，可按 **「四.5 刷入后无法进入 Web 时的 TTL 原厂 Env 紧急还原教程」** 直接读取安装器自动保存在原厂 Env 中的 `ub_orig_bootcmd` 秒级还原。
+
 安装器 `zwrt-uboot-install-<board>` 是静态链接的 ARM64 ELF 单文件（约 320~390 KiB，内嵌对应机型 `.uimg`，**零外部依赖**，无需 Python / `nandwrite` / `flash_erase`）。
 
 ### 1. 基础刷入流程
@@ -171,6 +176,53 @@ icache flush
 3. 触发模式 B 时，5 秒倒计时后能正常加载并启动 ZWRT Linux 内核；进系统后执行 `ls /proc/device-tree/chosen/` 可看到 `zwrt,uboot-version` 与 `zwrt,warm-cookie`。
 4. 全部正常后再用单文件安装器 `--flash` 持久化写入。
 
+### 5. 刷入后无法进入 Web 时的 TTL 原厂 Env 紧急还原教程
+
+由于安装器**从不修改原厂 Stage-1 / Stage-2 引导代码**，且在安装时已将你机器原本的完整启动命令自动备份在原厂 Env 变量 **`ub_orig_bootcmd`** 中：即便刷入后二段 U-Boot 网口不通、无法进入 WebUI 甚至卡死，只需接上 TTL 串口即可在**原厂一阶段 U-Boot** 下无损还原：
+
+1. **打断第一阶段（原厂）U-Boot 倒计时**
+   - 断电重开，在串口刚打印原厂 `U-Boot 2021.01` / `Hit any key to stop autoboot:` 的**第一时间**（在执行 `NAND read` / `mtd read` 跳入二段 `ZWRT-2026.10` 之前）连续按回车或空格，停在原厂提示符（如 `=>` 或 `ZXIC>`）。
+2. **读取并核对安装器自动保存的原厂 `ub_orig_bootcmd`**
+   ```text
+   printenv ub_orig_bootcmd
+   printenv bootcmd
+   ```
+   串口会直接打印出刷机前保存的完整原厂启动命令（例如 `ub_orig_bootcmd=nand read ...` 或 `mtd read ...; bootm ...`）。
+3. **选择「单次直启系统卸载」或「原厂串口直接永久还原 Env」**
+   - **方法 A（推荐，最稳妥）：单次绕过二段直启 Linux，再用安装器一键卸载**
+     ```text
+     # 不改 Flash，直接执行保存的原厂启动命令进入原有 Linux 系统
+     run ub_orig_bootcmd
+     ```
+     进入系统后（如 OpenWrt 需先 `insmod mtd-rw i_want_a_brick=1`），执行：
+     ```sh
+     /tmp/zwrt-uboot-install-<board> --uninstall
+     # 或用刷机前留底的全量备份精确回滚：
+     /tmp/zwrt-uboot-install-<board> --rollback /tmp/zwrt-boot-backup-*.bin
+     ```
+   - **方法 B（二段与系统均进不去时）：直接在原厂 U-Boot 串口还原 `bootcmd` 并 `saveenv`**
+     ```text
+     # 1) 将 ub_orig_bootcmd 还原回 bootcmd（务必保留双引号，防止含分号 ; 的命令被截断执行！）
+     setenv bootcmd "${ub_orig_bootcmd}"
+
+     # 2) 【必做】先打印核对 bootcmd 已完整恢复为原厂命令、且不为空！
+     #    （若个别旧版原厂 U-Boot 未展开引号内变量，请直接用单引号粘贴第 2 步查到的原文：
+     #     setenv bootcmd '<粘贴 printenv ub_orig_bootcmd 显示的等号后完整内容>'）
+     printenv bootcmd
+
+     # 3) （可选）清理二段链式加载辅助变量
+     setenv ub_boot; setenv ub_a; setenv ub_b; setenv ub_am; setenv ub_bm
+     setenv ub_ra; setenv ub_rb; setenv ub_ma; setenv ub_mb
+     setenv ub_v; setenv ub_l; setenv ub_go; setenv ub_orig_bootcmd
+
+     # 4) 再次确认 printenv bootcmd 无误后写回原厂 Env 并重启，即彻底恢复原厂引导
+     printenv bootcmd
+     saveenv
+     reset
+     ```
+   - **方法 C（终极兜底）：原厂 U-Boot 下通过 TFTP 刷回备份镜像中的原厂 Env 扇区**
+     若刷机前已将 `/tmp/zwrt-boot-backup-*.bin` 留底到电脑 TFTP 目录，也可在原厂 U-Boot 下 `tftpboot 0x89200000 zwrt-boot-backup.bin`，对照第一节布局表仅将原厂 Env 区间（`3m` 布局：`0x89480000 -> Flash 0x280000` 长度 `0x20000`；`2m-512k` 布局：`0x89380000 -> Flash 0x180000` 长度 `0x80000`；`2m` 布局：`0x89380000 -> Flash 0x180000` 长度 `0x20000`）擦写还原。
+
 ---
 
 ## 五、从源码编译
@@ -214,7 +266,7 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py out/u-boot-zwrt-*.uimg
   - `ZTE ZXHN G7615AV5`（`ZX279133` + SPI-NAND + `3m` 布局 + ZX279201 2.5G + 3×1G + 原厂 `U-Boot V3.0.6P1N14`）：单文件安装器刷写、按键/远程打断、自定义恢复 IP（`zwrtip`）、2.5G/1G 全网口 HTTP/DHCP/Telnet 与正常链式引导 Linux 全通过。
   - `ZTE ZXHN F7005MV3`（`ZX279133` + SPI-NAND + `3m` 布局 + 直连 2.5G + 3×1G）：单文件安装器刷写、WebUI Failsafe 恢复、网络与正常引导 Linux 全通过。
   - `Star SG350H`（`ZX279133` + 256 MiB Kioxia Denali 并行 NAND + `2m-512k` 布局 + `MDIO1 GPY211C@0x7` 2.5G + 3×1G）：单文件安装器刷写、`Reset` 键 / TTL 串口打断、2.5G LAN1 与千兆 LAN2~4 全通、`zwrtip`/WebUI 双槽更新持久化、PSCI Stage-2 捕获与正常引导 Linux 全通过。
-- **已完成离线真实备份仿真、待更多真机反馈**：
-  - `G7615 V1`（`ZX279132`）、`G7615 V2`、`F7615MV3`、`G7715V5` 及其他 `configs/zte_*_defconfig` 机型
+- **已完成离线真实备份仿真、待更多真机反馈（⚠️ 未经实机证实的机器请务必优先由有 TTL 串口的条件按第四节做 `tftpboot` 纯内存测试，确认网口/Web/引导全通后再刷写；若已刷入但无法进 Web，按「四.5」在原厂 U-Boot 读取 `ub_orig_bootcmd` 即可还原）**：
+  - `G7615 V1`（`ZX279132`）、`G7615 V2`、`F7615MV3`、`F7615MV30`、`F7005TV3`、`F7015MV3/TV3/UV3B`、`F7615UV3B`、`G7715V5` 及其他 `configs/zte_*_defconfig` 机型
 
-欢迎先使用 `*_probe` 与 TTL 纯内存方式试跑并提交反馈！
+欢迎有 TTL 条件的设备先使用 `*_probe` 或正式 `.uimg` 纯内存方式试跑并提交反馈！

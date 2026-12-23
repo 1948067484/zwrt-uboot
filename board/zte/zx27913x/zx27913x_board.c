@@ -78,6 +78,14 @@ u32 zx_board_stock_lsp1_14(void)
 	return (base & ~0x0003fa1fU) | 0x0000081bU;
 }
 
+u32 zx_board_stock_pinctrl_mux(unsigned int idx)
+{
+	if (idx >= 6U)
+		return 0U;
+	return g_pre_snap.valid ? g_pre_snap.pinctrl_mux[idx] :
+	       readl((void __iomem *)(ZX_PINCTRL_BASE + idx * 4UL));
+}
+
 noinline void zx_board_restore_pre_linux_clocks(void)
 {
 	u32 lsp1_14;
@@ -292,6 +300,22 @@ int zx_pinctrl_mux_gpio(unsigned int gpio)
 		return -EINVAL;
 	zx_pinctrl_ensure_table();
 	return zx_pinctrl_set_pin_mux((unsigned int)pin, g_pin_tbl[pin].gpio_mux, false);
+}
+
+int zx_board_pre_snap_pin_mux(unsigned int pin)
+{
+	const struct zx_pin_desc *d;
+	u32 mask, v;
+
+	zx_pinctrl_ensure_table();
+	if (!g_pre_snap.valid || pin >= ZX_SOC_NUM_PINS)
+		return -EINVAL;
+	d = &g_pin_tbl[pin];
+	if (!d->width || (d->offset >> 2) >= ARRAY_SIZE(g_pre_snap.pinctrl_mux))
+		return -EINVAL;
+	mask = ((1U << d->width) - 1U) << d->shift;
+	v = g_pre_snap.pinctrl_mux[d->offset >> 2];
+	return (int)((v & mask) >> d->shift);
 }
 
 void zx_pinctrl_mux_mdio0(void)
@@ -638,7 +662,7 @@ static bool zwrt_is_button_key_name(const char *s)
 
 static inline bool zwrt_gpio0_key_blocked(void)
 {
-#if BOARD_LED_IS_SR || (BOARD_RESET_KEY_GPIO != 0)
+#if BOARD_LED_IS_SR || BOARD_IS_GENERIC_PROBE || (BOARD_RESET_KEY_GPIO > 0)
 	return g_pre_snap.gpio0_strapped_low;
 #else
 	return false;
@@ -702,6 +726,22 @@ static void zwrt_discover_stock_fdt(void)
 			if (zwrt_check_fdt_cand(addr)) {
 				g_stock_fdt = (const void *)addr;
 				break;
+			}
+		}
+		if (!g_stock_fdt && current_el() == 3) {
+			for (addr = BOARD_SECMON_START; addr + 0x1000UL <= 0xa0000000UL; addr += 4UL) {
+				if (zwrt_check_fdt_cand(addr)) {
+					g_stock_fdt = (const void *)addr;
+					break;
+				}
+			}
+		}
+		if (!g_stock_fdt) {
+			for (addr = 0x9c000000UL; addr + 0x1000UL <= 0x9e000000UL; addr += 4UL) {
+				if (zwrt_check_fdt_cand(addr)) {
+					g_stock_fdt = (const void *)addr;
+					break;
+				}
 			}
 		}
 	}
@@ -873,15 +913,10 @@ int board_init(void)
 {
 	zwrt_capture_pre_snap();
 #if BOARD_IS_GENERIC_PROBE
-	/* Generic unknown-PCB probe: zero blind GPIO output driving */
-#if BOARD_EXT_PHY_MDIO_BUS == 1U
-	/* External PHY is on MDIO1; keep MDIO0 internal-only so floating p2-10/p2-11
-	 * pads cannot corrupt on-chip GEPHYs 0x0b..0x0d (matches zx279133-star-sg350h.dts).
+	/* Generic unknown-PCB probe: zero blind GPIO/MDIO pinmux driving — preserve
+	 * stock Stage-2 pinmux so MDIO1/pure-1G boards keep internal MDIO0 GEPHYs
+	 * healthy and MDIO0 boards keep p2-0/p2-1 GPIO LEDs/buttons untouched.
 	 */
-	zx_pinctrl_mux_mdio1();
-#else
-	zx_pinctrl_mux_mdio0();
-#endif
 #else
 	/* Production & Per-Board PROBE-RO: apply DTS pad-cfg, release PHY_RST & init LEDs */
 	zx_board_apply_pinctrl_and_phy_release();

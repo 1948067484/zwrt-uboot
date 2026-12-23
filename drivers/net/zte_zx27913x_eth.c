@@ -87,11 +87,33 @@ u32 zx_eth_get_active_mask(void)
 	return g_eth_priv ? g_eth_priv->active_mask : 0U;
 }
 
+#if BOARD_IS_GENERIC_PROBE && !BOARD_IS_ZX279132
+static inline bool zx_probe_stock_has_mdio0_pins(void)
+{
+	return zx_board_pre_snap_pin_mux(35U) == 0 && zx_board_pre_snap_pin_mux(36U) == 0;
+}
+
+static inline bool zx_probe_stock_has_mdio1_pins(void)
+{
+	return zx_board_pre_snap_pin_mux(25U) == 0 && zx_board_pre_snap_pin_mux(26U) == 0;
+}
+
+static inline unsigned long zx_ext_mdio_base_sel(void)
+{
+	if (!zx_probe_stock_has_mdio0_pins() && zx_probe_stock_has_mdio1_pins())
+		return ZX_MDIO1_BASE;
+	return ZX_MDIO0_BASE;
+}
+#define ZX_EXT_MDIO_BASE zx_ext_mdio_base_sel()
+#else
+#define ZX_EXT_MDIO_BASE ((BOARD_EXT_PHY_MDIO_BUS == 1U) ? ZX_MDIO1_BASE : ZX_MDIO0_BASE)
+#endif
+
 static void zx_mdio0_hw_reset(bool pulse_ext_phy_gpio)
 {
 	u32 rst;
 
-#if BOARD_EXT_PHY_MDIO_BUS == 0U
+#if !BOARD_IS_GENERIC_PROBE && (BOARD_EXT_PHY_MDIO_BUS == 0U)
 	zx_pinctrl_mux_mdio0();
 #endif
 	writel(readl((void __iomem *)(ZX_TOPCRM_BASE + 0x38)) | 0x00b00000U,
@@ -110,6 +132,14 @@ static void zx_mdio0_hw_reset(bool pulse_ext_phy_gpio)
 	udelay(400);
 	writel(rst | 0x13U, (void __iomem *)(ZX_LSP1_CRM_BASE + 0x08));
 	udelay(400);
+#elif BOARD_IS_GENERIC_PROBE && !BOARD_IS_ZX279132
+	if (zx_probe_stock_has_mdio1_pins()) {
+		rst = readl((void __iomem *)(ZX_LSP1_CRM_BASE + 0x08));
+		writel((rst & ~0x10U) | 0x03U, (void __iomem *)(ZX_LSP1_CRM_BASE + 0x08));
+		udelay(400);
+		writel(rst | 0x13U, (void __iomem *)(ZX_LSP1_CRM_BASE + 0x08));
+		udelay(400);
+	}
 #endif
 
 #if BOARD_PHY_RST_GPIO >= 0
@@ -129,8 +159,6 @@ static void zx_mdio0_hw_reset(bool pulse_ext_phy_gpio)
 	(void)pulse_ext_phy_gpio;
 #endif
 }
-
-#define ZX_EXT_MDIO_BASE ((BOARD_EXT_PHY_MDIO_BUS == 1U) ? ZX_MDIO1_BASE : ZX_MDIO0_BASE)
 
 static inline unsigned long zx_mdio_c22_bus(u8 phy)
 {
@@ -190,9 +218,10 @@ int zx_mdio_c22_write_ext(u8 phy, u8 reg, u16 val)
 
 static u32 zx_mdio_c45_ctrl(u8 phy, u8 mmd)
 {
-	u32 ctrl = readl((void __iomem *)(ZX_EXT_MDIO_BASE + 0x14));
+	unsigned long base = ZX_EXT_MDIO_BASE;
+	u32 ctrl = readl((void __iomem *)(base + 0x14));
 
-	if (BOARD_EXT_PHY_MDIO_BUS == 1U && !(ctrl & 0xffff0000U))
+	if (base == ZX_MDIO1_BASE && !(ctrl & 0xffff0000U))
 		ctrl = readl((void __iomem *)(ZX_MDIO0_BASE + 0x14));
 	ctrl &= ~0x4fffU;
 	ctrl |= 0x3000U | (((u32)phy & 0x1fU) << 5) | (mmd & 0x1fU);

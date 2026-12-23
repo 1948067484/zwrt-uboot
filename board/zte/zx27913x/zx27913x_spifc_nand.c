@@ -2609,8 +2609,17 @@ static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf)
 		return false;
 	}
 	if (memcmp(pg_buf + 0x10, "133s", 4) && memcmp(pg_buf + 0x10, "132s", 4)) {
+#if BOARD_MTD1_SIZE == 0x00200000U
+		/* Plaintext 2 MiB Stage-1 ('2mBL' in zwrt_uboot_install.c:735): ARM64 B @ 0x800 */
+		if (zx_spifc_read_page_raw(1U, pg_buf, 0, 64, &ecc) || ecc == 2 ||
+		    (le32_to_cpup((const __le32 *)pg_buf) & 0xfc000000U) != 0x14000000U) {
+			printf("zwrt_slot: S1 magic mismatch\n");
+			return false;
+		}
+#else
 		printf("zwrt_slot: S1 magic mismatch\n");
 		return false;
+#endif
 	}
 	for (i = 1; i <= 2; i++) {
 		u32 cand = i * SPINAND_BLK_SIZE;

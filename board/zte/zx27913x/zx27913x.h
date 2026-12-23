@@ -215,6 +215,8 @@ bool zx_board_phy_rst_just_released(void);
 extern bool g_zwrt_cli_idle;
 void zwrt_bg_quiesce_for_linux(void);
 u32  zx_board_stock_lsp1_14(void);
+u32  zx_board_stock_pinctrl_mux(unsigned int idx);
+int  zx_board_pre_snap_pin_mux(unsigned int pin);
 void zx_board_restore_pre_linux_clocks(void);
 bool zwrt_poll_recovery_key(const char **name_out);
 const char *zwrt_keys_status_str(void);
