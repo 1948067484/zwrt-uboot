@@ -116,4 +116,5 @@ obj-y += phy/
 obj-y += qe/
 obj-y += ti/
 obj-$(CONFIG_ZTE_ZX27913X_ETH) += zte_zx27913x_eth.o
+obj-$(CONFIG_ZTE_ZX279131_ETH) += zte_zx279131_eth.o
 obj-$(CONFIG_ZTE_ZX27913X_LAN1_2G5) += zx279201_lan1.o

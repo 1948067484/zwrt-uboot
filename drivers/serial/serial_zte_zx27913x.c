@@ -130,6 +130,7 @@ static const struct dm_serial_ops zte_serial_ops = {
 static const struct udevice_id zte_serial_ids[] = {
 	{ .compatible = "zte,zx279133-uart" },
 	{ .compatible = "zte,zx279132-uart" },
+	{ .compatible = "zte,zx279131-uart" },
 	{ }
 };
 

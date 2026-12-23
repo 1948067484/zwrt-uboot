@@ -38,6 +38,13 @@
 #define ZX_XPCS0_BASE            0x1a000000UL
 #define ZX_XPCS1_BASE            0x1b000000UL
 
+#ifndef BOARD_IS_ZX279131
+#define BOARD_IS_ZX279131        0
+#endif
+#ifndef BOARD_IS_ZX279132
+#define BOARD_IS_ZX279132        0
+#endif
+
 #define SPINAND_PAGE_SIZE        BOARD_NAND_PAGE_SIZE
 #define SPINAND_PAGES_PER_BLK    64U
 #define SPINAND_BLK_SIZE         (SPINAND_PAGE_SIZE * SPINAND_PAGES_PER_BLK)

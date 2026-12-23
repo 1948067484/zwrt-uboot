@@ -99,6 +99,7 @@ static ulong             g_psci_vec_vma;
 static ulong             g_psci_setup_vecs_vma;
 static ulong             g_psci_arch_init_vma;
 static char              g_psci_sha_hex[65];
+static bool              g_psci_embedded;
 static char              g_recovery_reason[40] = "manual";
 
 
@@ -221,7 +222,7 @@ static noinline bool decode_stage2_psci_at(ulong cand_base)
 	reloc_off = (u64)cand_base - text_base;
 
 	/* Single-pass abstract register scan (prevents GCC 2x loop unrolling) */
-	for (off = 0x400U; off < 0x8000U && cand_base + off + 4UL <= 0xa0000000UL; off += 4U) {
+	for (off = 0x400U; off < 0x80000U && cand_base + off + 4UL <= 0xa0000000UL; off += 4U) {
 		ulong pc = cand_base + off;
 		u32 insn = readl((const void *)pc);
 		u32 rd = insn & 31U, rn = (insn >> 5) & 31U;
@@ -508,6 +509,110 @@ static inline u32 zwrt_enum_0x2ed0_blobs(bool include_mtd1, bool stop_on_verifie
 }
 #endif /* ZWRT_NEED_0X2ED0_SCAN */
 
+#if BOARD_IS_ZX279131
+#include "t60g_psci_blob.inc"
+
+static const u8 g_t60g_psci_sha256[32] = {
+	0x26, 0x24, 0xa1, 0xa6, 0x8e, 0xf1, 0x61, 0x82,
+	0x2b, 0x5c, 0xd7, 0x44, 0x12, 0x60, 0xda, 0x68,
+	0xe9, 0x4d, 0xe1, 0x8f, 0x24, 0x69, 0xd1, 0xc3,
+	0xa2, 0xdf, 0xdf, 0x2c, 0x15, 0x72, 0xfb, 0xb8,
+};
+
+/*
+ * Embedded stock EL3/PSCI monitor snapshot, SHA-256 pinned.  This makes
+ * T60G self-contained after replacing stock U-Boot in Flash: no reliance
+ * on stock relocated image remaining in DRAM.
+ */
+static noinline bool zwrt_load_t60g_embedded_psci(void)
+{
+	const u8 *blob = (const u8 *)t60g_el3_psci_blob;
+	u8 digest[32] = { 0 };
+
+	if (current_el() != 3)
+		return false;
+	sha256_csum_wd(blob, 0x3000U, digest, CHUNKSZ_SHA256);
+	if (memcmp(digest, g_t60g_psci_sha256, sizeof(digest)))
+		return false;
+	memcpy(g_psci_blob, blob, 0x3000U);
+	zwrt_digest32_to_hex(digest, g_psci_sha_hex);
+	g_psci_src_addr   = (ulong)blob;
+	g_psci_blob_len   = 0x3000U;
+	g_psci_sec_base   = ZTE_PSCI_SRAM_BASE;
+	g_psci_mode       = ZX_PSCI_VERIFIED_SRAM_BLOB;
+	g_psci_embedded   = true;
+	printf("PSCI T60G: VERIFIED embedded EL3 blob (%u B -> 0x%lx, sha256=%.16s...)\n",
+	       g_psci_blob_len, g_psci_sec_base, g_psci_sha_hex);
+	return true;
+}
+
+/*
+ * T60G stock U-Boot 2016.01 keeps its EL3/PSCI monitor as a relocated
+ * `._secure` blob in DRAM (LMA 0x9fdca380, VMA 0x200000).  Locate it
+ * fail-closed by signature + EL3 vector table + literal table checks,
+ * then snapshot the first 0x3000 bytes (entry clears BSS [0x202d20,0x203f50)).
+ * Kept as a fallback when booting via stock U-Boot TFTP (`go`).
+ */
+static noinline bool zwrt_capture_t60g_stock_psci(void)
+{
+	ulong cand_base, scan_limit, a;
+	u32 i;
+
+	if (current_el() != 3)
+		return false;
+	if (g_orig_vbar_el3 < 0x80000800ULL || g_orig_vbar_el3 > 0x9fff0000ULL)
+		return false;
+	cand_base = (ulong)g_orig_vbar_el3 - 0x800UL;
+	if (!is_arm64_uncond_branch(readl((const void *)cand_base)))
+		return false;
+	scan_limit = cand_base + 0x80000UL;
+	if (scan_limit > 0xa0000000UL)
+		scan_limit = 0xa0000000UL;
+
+	for (a = cand_base + 0x1000UL; a + 0x3000UL <= scan_limit; a += 4UL) {
+		bool vec_ok = true;
+
+		if (readl((const void *)a) != 0xd10403ffU ||
+		    readl((const void *)(a + 4UL)) != 0xa90007e0U ||
+		    readl((const void *)(a + 8UL)) != 0xa9010fe2U ||
+		    readl((const void *)(a + 12UL)) != 0xa90217e4U)
+			continue;
+		for (i = 0; i < 16U; i++) {
+			if (!is_arm64_uncond_branch(readl((const void *)(a + 0x2000UL + ((ulong)i << 7))))) {
+				vec_ok = false;
+				break;
+			}
+		}
+		if (!vec_ok)
+			continue;
+		if (readl((const void *)(a + 0x2900UL)) != 0x00202000U ||
+		    readl((const void *)(a + 0x2928UL)) != 0x00203f50U ||
+		    readl((const void *)(a + 0x2978UL)) != 0x00202980U)
+			continue;
+		if (rd_aligned64_mmio(a + 0x2980UL) != 0ULL ||
+		    rd_aligned64_mmio(a + 0x2988UL) != 1ULL)
+			continue;
+
+		copy_aligned32_words((u32 *)g_psci_blob, a, 0x3000U);
+		{
+			u8 digest[32] = { 0 };
+
+			sha256_csum_wd(g_psci_blob, 0x3000U, digest, CHUNKSZ_SHA256);
+			zwrt_digest32_to_hex(digest, g_psci_sha_hex);
+		}
+		g_psci_src_addr   = a;
+		g_psci_blob_len   = 0x3000U;
+		g_psci_sec_base   = ZTE_PSCI_SRAM_BASE;
+		g_psci_mode       = ZX_PSCI_VERIFIED_SRAM_BLOB;
+		g_psci_embedded   = false;
+		printf("PSCI T60G: VERIFIED stock EL3 blob @0x%lx (%u B -> 0x%lx, sha256=%.16s...)\n",
+		       a, g_psci_blob_len, g_psci_sec_base, g_psci_sha_hex);
+		return true;
+	}
+	return false;
+}
+#endif
+
 static enum zx_psci_mode zx_resolve_psci_mode(void)
 {
 	if (g_psci_mode != ZX_PSCI_NONE)
@@ -517,6 +622,15 @@ static enum zx_psci_mode zx_resolve_psci_mode(void)
 		g_psci_mode = ZX_PSCI_EL2_RESIDENT;
 		return g_psci_mode;
 	}
+
+#if BOARD_IS_ZX279131
+	/* 0. Embedded SHA-256 pinned T60G stock EL3/PSCI blob (Flash-replacement safe) */
+	if (zwrt_load_t60g_embedded_psci())
+		return g_psci_mode;
+	/* 0b. Fallback: snapshot live stock 2016.01 relocated EL3 blob from DRAM */
+	if (zwrt_capture_t60g_stock_psci())
+		return g_psci_mode;
+#endif
 
 	/* 1. Extract live ZTE Stage-2 `armv8_setup_psci` (`._secure` @ 0x00210000) in < 0.1 ms */
 	if (zwrt_capture_stage2_armv8_psci())
@@ -566,6 +680,12 @@ u32 zwrt_scan_psci_candidates(bool include_mtd1, zwrt_psci_cand_cb_t cb, void *p
 		if (cb)
 			cb("stage2-dram", g_psci_src_addr, g_psci_blob_len,
 			   g_psci_sha_hex, "stage2-armv8-sram", priv);
+	} else if (g_psci_mode == ZX_PSCI_VERIFIED_SRAM_BLOB && g_psci_blob_len == 0x3000U) {
+		hits++;
+		if (cb)
+			cb(g_psci_embedded ? "t60g-embedded" : "t60g-stock-dram",
+			   g_psci_src_addr, g_psci_blob_len, g_psci_sha_hex,
+			   g_psci_embedded ? "t60g-embedded-secure" : "t60g-stock-secure", priv);
 	}
 	hits += zwrt_enum_0x2ed0_blobs(include_mtd1, false, cb, priv);
 	return hits;
@@ -596,6 +716,11 @@ void zwrt_psci_probe_report(void)
 			printf("  Stage2: 0x%lx+0x%x->0x%lx vec=0x%lx init=0x%lx sha=%s\n",
 			       g_psci_src_addr, g_psci_blob_len, g_psci_sec_base,
 			       g_psci_vec_vma, g_psci_arch_init_vma, g_psci_sha_hex);
+		else if (g_psci_mode == ZX_PSCI_VERIFIED_SRAM_BLOB)
+			printf("  Blob(%s): 0x%lx+0x%x->0x%lx entry=0x%lx sha=%s\n",
+			       g_psci_embedded ? "embedded" : "stock-dram",
+			       g_psci_src_addr, g_psci_blob_len, g_psci_sec_base,
+			       g_psci_sec_base, g_psci_sha_hex);
 		printf("  SRAM210k: %08x %08x | RSV(0x%lx): %08x %08x\n",
 		       readl((const void *)0x00210000UL), readl((const void *)0x00210004UL),
 		       (ulong)BOARD_SECMON_START,
@@ -1256,20 +1381,19 @@ static noinline int handoff_to_linux_kernel(ulong k_load, ulong k_entry, ulong k
 			}
 			el2_vbar = g_psci_vec_vma;
 		}
-#if ZWRT_NEED_0X2ED0_SCAN
 		else if (pmode == ZX_PSCI_VERIFIED_SRAM_BLOB) {
 			const u32 *src_w = (const u32 *)g_psci_blob;
-			int (*psci_init)(int) = (int (*)(int))ZTE_PSCI_SRAM_BASE;
+			ulong sec_base = g_psci_sec_base ? g_psci_sec_base : ZTE_PSCI_SRAM_BASE;
+			int (*psci_init)(int) = (int (*)(int))sec_base;
 
-			nwords = ZTE_PSCI_BLOB_SIZE >> 2;
+			nwords = (g_psci_blob_len + 3U) >> 2;
 			for (i = 0; i < nwords; i++)
-				writel(src_w[i], (void *)(ZTE_PSCI_SRAM_BASE + ((ulong)i << 2)));
+				writel(src_w[i], (void *)(sec_base + ((ulong)i << 2)));
 			asm volatile("dsb sy\n\tic ialluis\n\tdsb sy\n\tisb" ::: "memory");
 			if (psci_init(0))
 				return -EIO;
 			asm volatile("dsb sy\n\tic ialluis\n\tdsb sy\n\tisb" ::: "memory");
 		}
-#endif
 		else if (pmode == ZX_PSCI_ORIG_VBAR_EL3) {
 			u64 orig_vbar = g_orig_vbar_el3;
 			asm volatile("msr vbar_el3, %0\n\tdsb sy\n\tisb" :: "r"(orig_vbar) : "memory");
