@@ -98,4 +98,6 @@ config ZWRT_BOARD_ZX279133_PROBE
 config ZWRT_BOARD_ZX279132_PROBE
 	bool "ZTE ZX279132 Hardware Adaptation Probe (Read-Only) (ZX279132, zx279132.dtsi (probe-ro))"
 
+source "board/zte/zx27913x/Kconfig.boards.standalone"
+
 endchoice

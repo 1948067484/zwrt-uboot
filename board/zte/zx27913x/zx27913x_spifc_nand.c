@@ -628,7 +628,7 @@ int zx_spifc_init(void)
 		u32 bc = readl((void __iomem *)ZX_BOOT_CTRL_REG);
 
 		g_info.boot_ctrl = bc;
-		if ((bc & 0x3U) == 1U) {
+		if ((bc & 0x3U) == 1U || BOARD_IS_ZX279131) {
 			int dret = zx_denali_init(&g_info, bc);
 			u32 chip_total, bbt_cap, dts_cap, total_blks, start_blk, blk, k;
 			bool tail_bbt = (BOARD_HAS_DTS_TAIL_BBT != 0);

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0+
+# Standalone (non-DTS-generated) board entries preserved across zwrt_dts_to_uboot.py runs
+
+config ZWRT_BOARD_T60G
+	bool "Ruijie T60G (ZX279131, zx279131-ruijie-t60g.dts)"

@@ -3,6 +3,9 @@
 #ifndef _ZWRT_BOARD_PROFILES_SELECT_H_
 #define _ZWRT_BOARD_PROFILES_SELECT_H_
 
+#include "select_standalone.h"
+
+#ifndef _ZWRT_STANDALONE_PROFILE_SELECTED_
 #if defined(CONFIG_ZWRT_BOARD_G7615V2)
 #include "g7615v2.h"
 #elif defined(CONFIG_ZWRT_BOARD_G7715V5)
@@ -66,5 +69,6 @@
 #else
 #include "g7615av5.h"
 #endif
+#endif /* _ZWRT_STANDALONE_PROFILE_SELECTED_ */
 
 #endif /* _ZWRT_BOARD_PROFILES_SELECT_H_ */

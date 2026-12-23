@@ -960,6 +960,7 @@ def emit_kconfig_boards(boards: list) -> str:
 \tbool "{b['model']} ({b['soc']}, {b['dts_file']})"
 """
         )
+    choices.append('source "board/zte/zx27913x/Kconfig.boards.standalone"\n')
     choices.append("endchoice\n")
     return "\n".join(choices)
 
@@ -1147,6 +1148,9 @@ def emit_profiles_select(boards: list) -> str:
         "#ifndef _ZWRT_BOARD_PROFILES_SELECT_H_",
         "#define _ZWRT_BOARD_PROFILES_SELECT_H_",
         "",
+        '#include "select_standalone.h"',
+        "",
+        "#ifndef _ZWRT_STANDALONE_PROFILE_SELECTED_",
     ]
     non_def = [b for b in boards if b["slug"] != "g7615av5"]
     for idx, b in enumerate(non_def):
@@ -1156,6 +1160,7 @@ def emit_profiles_select(boards: list) -> str:
     out.append("#else")
     out.append('#include "g7615av5.h"')
     out.append("#endif")
+    out.append("#endif /* _ZWRT_STANDALONE_PROFILE_SELECTED_ */")
     out.append("")
     out.append("#endif /* _ZWRT_BOARD_PROFILES_SELECT_H_ */")
     out.append("")

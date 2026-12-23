@@ -1130,4 +1130,8 @@ config ZTE_ZX27913X_ETH
 	bool "ZTE ZX279133/ZX279132 NPPT Multi-Port Ethernet"
 	depends on DM_ETH
 
+config ZTE_ZX279131_ETH
+	bool "ZTE ZX279131 (Ruijie T60G) PP/SW Ethernet bring-up"
+	depends on DM_ETH
+
 endmenu
