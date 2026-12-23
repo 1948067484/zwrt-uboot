@@ -258,15 +258,47 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py out/u-boot-zwrt-*.uimg
 ```
 覆盖 `3m` / `2m` / `2m-512k` 布局对齐、`G76P` 池保留、IP 重算 CRC32、跨 SoC 防错板、外源数据防撞、`bootzpon` 门禁、卸载与回滚全链路仿真。
 
+### 4. 分离式机型架构与快速适配新机型（1 分钟新增单板）
+仓库已将所有单板硬件参数与核心驱动彻底解耦为 **`board/zte/zx27913x/profiles/<slug>.h` 一机一档** + **`tools/zwrt_zte/overrides/<slug>.json` 可选覆盖** 架构：
+
+1. **从 ZWRT / OpenWrt DTS 自动生成（推荐）**：
+   - 将新机型的 `zx279133-<vendor>-<model>.dts`（或 `zx279132-...dts`）放入 `tools/zwrt_zte/dts/`；
+   - 如存在 DTS 无法表达的原厂特例（如已知 512 KiB 原厂 Env、特殊复位引脚释放策略等），按需新建 `tools/zwrt_zte/overrides/<slug>.json`；
+   - 执行：
+     ```bash
+     python3 tools/zwrt_zte/zwrt_dts_to_uboot.py --uboot-root .
+     ```
+     脚本会自动通过 `cc -E` + `dtc` 编译解析真实二进制 FDT（自动识别 `&spifc` / `&nand` Denali 物理分区、规避 `mtd-concat` 虚拟节点、自动探测 `MDIO0`/`MDIO1` 外置 PHY 地址与复位 GPIO、第 4 路片内千兆 `SMAC0 phy@0x0a`、多段 RO 空洞围栏及 `2m`/`3m` 引导区大小），一键生成：
+     - `board/zte/zx27913x/profiles/<slug>.h`（独立单板头文件，互不污染）与 `Kconfig.boards`；
+     - `arch/arm/dts/<soc>-<vendor>-<model>-uboot.dts`；
+     - `configs/zte_<slug>_defconfig`（正式版）与 `configs/zte_<slug>_probe_defconfig`（100% 锁写 Flash 的只读探针版）；
+     - `tools/zwrt_zte/zwrt_boards_manifest.json`（构建脚本与 `build_installer.sh` 动态读取，零硬编码机型表）。
+2. **手动微调 / 纯手写单板**：
+   - 直接新建或编辑对应的 `board/zte/zx27913x/profiles/<slug>.h`（公共默认值由 `zwrt_board_profiles.h` 兜底）。
+   - *注：`sr1010` / `sr1010-max` / `sr7420` 属于 `1 MiB` `bootloader` 纯路由器（非 `2m`/`3m` PON ONU 链式加载布局），生成器会自动识别并跳过。*
+
 ---
 
-## 六、验证状态说明
+## 六、支持机型矩阵与验证状态说明（共 29 款 PON ONU + 2 款通用探针 = 60 个构建目标）
 
-- **已实机验证**：
-  - `ZTE ZXHN G7615AV5`（`ZX279133` + SPI-NAND + `3m` 布局 + ZX279201 2.5G + 3×1G + 原厂 `U-Boot V3.0.6P1N14`）：单文件安装器刷写、按键/远程打断、自定义恢复 IP（`zwrtip`）、2.5G/1G 全网口 HTTP/DHCP/Telnet 与正常链式引导 Linux 全通过。
-  - `ZTE ZXHN F7005MV3`（`ZX279133` + SPI-NAND + `3m` 布局 + 直连 2.5G + 3×1G）：单文件安装器刷写、WebUI Failsafe 恢复、网络与正常引导 Linux 全通过。
-  - `Star SG350H`（`ZX279133` + 256 MiB Kioxia Denali 并行 NAND + `2m-512k` 布局 + `MDIO1 GPY211C@0x7` 2.5G + 3×1G）：单文件安装器刷写、`Reset` 键 / TTL 串口打断、2.5G LAN1 与千兆 LAN2~4 全通、`zwrtip`/WebUI 双槽更新持久化、PSCI Stage-2 捕获与正常引导 Linux 全通过。
-- **已完成离线真实备份仿真、待更多真机反馈（⚠️ 未经实机证实的机器请务必优先由有 TTL 串口的条件按第四节做 `tftpboot` 纯内存测试，确认网口/Web/引导全通后再刷写；若已刷入但无法进 Web，按「四.5」在原厂 U-Boot 读取 `ub_orig_bootcmd` 即可还原）**：
-  - `G7615 V1`（`ZX279132`）、`G7615 V2`、`F7615MV3`、`F7615MV30`、`F7005TV3`、`F7015MV3/TV3/UV3B`、`F7615UV3B`、`G7715V5` 及其他 `configs/zte_*_defconfig` 机型
+- **✅ 已实机完整验证（可直接使用单文件安装器 `--flash`）**：
+  - `ZTE ZXHN G7615AV5`（`zte_g7615av5`：`ZX279133` + SPI-NAND + `3m` + `ZX279201` + `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、按键/远程打断、`zwrtip`、2.5G/1G 全网口 HTTP/DHCP/Telnet 与正常链式引导 Linux 全通过。
+  - `ZTE ZXHN F7005MV3`（`zte_f7005mv3`：`ZX279133` + SPI-NAND + `3m` + 直连 `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、WebUI Failsafe 恢复、网络与正常引导 Linux 全通过。
+  - `Star SG350H`（`zte_sg350h`：`ZX279133` + 256 MiB Kioxia Denali 并行 NAND + `2m-512k` + `MDIO1 GPY211C@7` 2.5G + 3×1G + `mtd-concat`）：单文件安装器刷写、`Reset` 键 / TTL 串口打断、2.5G LAN1 与千兆 LAN2~4 全通、`zwrtip`/WebUI 双槽更新持久化、PSCI Stage-2 捕获与正常引导 Linux 全通过。
+
+- **🧪 已按同族硬件推演适配并通过编译/宿主仿真，待真机 TTL 内存首测反馈**：
+  > **⚠️ 未经实机证实的机器请务必优先由有 TTL 串口的条件按「四、TTL 串口零风险测试教程」执行 `tftpboot 0x81000000` 纯内存测试（0 字节写 Flash）**，确认 Flash 识别、全网口/WebUI 与引导 Linux 均正常后再执行 `--flash`；若已刷入但无法进 Web，按 **「四.5」** 在原厂 U-Boot TTL 读取 `ub_orig_bootcmd` 即可秒级还原。
+  - **中兴 ZTE `ZX279133` `3m` 系列（11 款）**：
+    - `ZX279201` 架构：`zte_g7615v2`（G7615V2）、`zte_g7715v5`（G7715V5）、`zte_g7606v6`（G7606V6）、`zte_g7611v2`（G7611V2，4×片内千兆 `0x0a..0x0d`）、`zte_g100s_17n3`（G100S-17N3，512 MiB 4K 页 / 256K 块 + 独立 `u-boot-env`，默认锁死 `mtd1` 写操作仅开放 TTL 纯内存测试）
+    - 直连 2.5G XMAC0 架构：`zte_f7005tv3`、`zte_f7015mv3`、`zte_f7015tv3`、`zte_f7015uv3b`、`zte_f7615mv3`、`zte_f7615mv30`、`zte_f7615uv3b`
+  - **星网锐捷 Star-net `ZX279133` `2m` 系列（2 款，运行时自动识别 `2m-512k`/`2m-128k` 原厂 Env + 双段 RO 空洞保护）**：
+    - `zte_sg651h`（SG651H：SPI-NAND + `MDIO1 YT8821@5` 高有效复位 + `ubi-part0/1`）、`zte_sg659hz`（SG659HZ：SPI-NAND + `MDIO1 YT8821@5` C22/C45 低有效复位 + `ubiconcat0..2`）
+  - **中国移动 CMCC / CMDC `ZX279133` `2m` 系列（3 款，支持 Denali 并行 NAND / 双 Strap 自适应）**：
+    - `zte_fxm6000`（CMCC FXM6000：Denali NAND + `ZX279201` + `MDIO1 YT8821@5`）、`zte_dcmg150`（CMDC DCMG150：Denali NAND + `ZX279201` + `MDIO1 YT8821@5`）、`zte_hx5_9salite`（CMDC HX5-9saLite：Denali/SPI-NAND 双 Strap 自适应 + 直连 `MDIO1 RTL8221B@5`）
+  - **创维 Skyworth `ZX279133` `2m` 系列（5 款，SPI-NAND + 直连 `MDIO1 RTL8221B@5`）**：
+    - `zte_d849n_cu`（SK-D849N-CU）、`zte_sk_d840l`（SK-D840L）、`zte_sk_d840n`（SK-D840N）、`zte_sk_d841n`（SK-D841N）、`zte_sk_d847n`（SK-D847N）
+  - **`ZX279132` `3m` 系列（4 款，SPI-NAND + 直连 XMAC1 `MDIO0 RTL8221B@1`）**：
+    - `zte_g7615`（ZTE G7615 V1）、`zte_g7615a`（ZTE G7615A，`74HC595` 移位寄存器灯板）、`zte_cmdc_hx5_fm1pro`（CMDC HX5-FM1Pro 双 UBI）、`zte_zte_hx5_fm1pro`（ZTE HX5-FM1Pro 单 UBI）
+  - **未知单板通用只读探针（2 款，100% 物理写锁死）**：`zte_zx279133_probe`、`zte_zx279132_probe`
 
 欢迎有 TTL 条件的设备先使用 `*_probe` 或正式 `.uimg` 纯内存方式试跑并提交反馈！

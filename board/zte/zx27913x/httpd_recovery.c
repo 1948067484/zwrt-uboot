@@ -1107,6 +1107,7 @@ int zwrt_httpd_flash_uploaded(bool reset_overlay)
 	u32 k_off, k_sz, u_off, u_sz, kvol_id = 0;
 	bool has_raw_kern = (zwpt_get_part("kernel", &k_off, &k_sz) == 0);
 	bool has_ubi      = (zwpt_get_part("ubi", &u_off, &u_sz) == 0);
+	bool has_concat   = (!has_ubi && zx_nand_has_concat_ubi());
 	int ret;
 
 	if (!g_up.valid)
@@ -1146,6 +1147,17 @@ int zwrt_httpd_flash_uploaded(bool reset_overlay)
 			ret = zx_nand_flash_partition("ubi", base + g_up.root_off, g_up.root_len, true);
 			if (ret)
 				return ret;
+		} else if (has_concat) {
+			if (g_up.root_is_hsqs) {
+				struct ubi_vol_spec vols[2] = {
+					{ "rootfs", base + g_up.root_off, g_up.root_len, 1, 0 },
+					{ "rootfs_data", NULL, 0, 1, 1 },
+				};
+				return zx_nand_ubi_wrap_flash_concat(vols, 2);
+			}
+			ret = zx_nand_flash_concat_raw(base + g_up.root_off, g_up.root_len);
+			if (ret)
+				return ret;
 		} else {
 			/* Dual-UBI layout (e.g. ZX279132 Syzygy prod-single-104: dynamic ubi0:rootfs + ubi1:rootfs_data) */
 			if (g_up.root_is_hsqs) {
@@ -1162,6 +1174,8 @@ int zwrt_httpd_flash_uploaded(bool reset_overlay)
 		/* Honor reset_overlay even on kernel-only FIT updates */
 		if (has_ubi)
 			(void)zx_ubi_edit_volume("ubi", "wipe", -1, "rootfs_data", 0, 0, false, NULL);
+		else if (has_concat)
+			(void)zx_nand_wipe_concat_volume("rootfs_data");
 		else if (zx_ubi_edit_volume("rootfs_data", "wipe", -1, "rootfs_data", 0, 0, false, NULL))
 			(void)zx_nand_erase_partition("rootfs_data");
 	}

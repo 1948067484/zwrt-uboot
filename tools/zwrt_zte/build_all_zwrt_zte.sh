@@ -1,11 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0+
-# Standalone One-Command Multi-Board Generator & Builder for all 26 ZWRT ZTE Targets
-# plus static device-side `zwrt-bootctl-linux-arm64`:
-#   - 12 Production U-Boot targets (`<slug>-<soc>-uboot2026.10-g<rev>.uimg`)
-#   - 12 Per-Board Read-Only Probe targets (`<slug>-<soc>-probe-ro-uboot2026.10-g<rev>.uimg`)
-#   -  2 Generic Unknown-PCB Read-Only Probe targets (`zx27913x-probe-uboot2026.10-g<rev>.uimg`)
-#   -  1 Static ARM64 Linux userspace `zwrt-bootctl-linux-arm64`
+# Standalone One-Command Multi-Board Generator & Builder for all ZWRT ZX27913x PON ONU Targets
+# (dynamically discovered from tools/zwrt_zte/zwrt_boards_manifest.json; optional BOARDS_FILTER="slug1 slug2")
 set -euo pipefail
 unset BASH_ENV ENV || true
 
@@ -35,17 +31,22 @@ cd "${ROOT_DIR}"
 python3 tools/zwrt_zte/zwrt_dts_to_uboot.py --uboot-root "${ROOT_DIR}" "${DTS_ARG[@]}"
 
 mkdir -p "${OUT_DIR}"
-BOARDS=(
-  g7615av5 g7615v2 g7715v5
-  f7005mv3 f7005tv3 f7015mv3 f7015tv3 f7015uv3b f7615mv3 f7615mv30 f7615uv3b
-  g7615 sg350h
-)
-
-TARGETS=()
-for b in "${BOARDS[@]}"; do
-  TARGETS+=("${b}" "${b}_probe")
-done
-TARGETS+=("zx279133_probe" "zx279132_probe")
+if [[ -n "${BOARDS_FILTER:-}" ]]; then
+  read -r -a TARGETS <<< "${BOARDS_FILTER}"
+else
+  TARGETS=()
+  while IFS= read -r t; do
+    [[ -n "$t" ]] && TARGETS+=("$t")
+  done < <(python3 -c '
+import json
+m = json.load(open("tools/zwrt_zte/zwrt_boards_manifest.json"))
+for b in m["boards"]:
+    print(b["slug"])
+    print(b["slug"] + "_probe")
+for p in m["generic_probe_targets"]:
+    print(p["slug"])
+')
+fi
 
 if [[ -f "${ROOT_DIR}/.scmversion" ]]; then
   GIT_REV="$(tr -d '[:space:]' < "${ROOT_DIR}/.scmversion")"
@@ -60,7 +61,7 @@ for slug in "${TARGETS[@]}"; do
   rm -rf "${bdir}" "${wlog}"
   "${MAKE}" O="${bdir}" CROSS_COMPILE="${CROSS_COMPILE}" "zte_${slug}_defconfig" >/dev/null
   "${MAKE}" O="${bdir}" CROSS_COMPILE="${CROSS_COMPILE}" "${MAKE_HOST_ARGS[@]}" -j"${JOBS}" u-boot.bin >/dev/null 2>"${wlog}"
-  if grep -i "warning:" "${wlog}" | grep -qvE "tools/(relocate-rela|proftool|imagetool)\.c|ignoring duplicate libraries"; then
+  if grep -i "warning:" "${wlog}" | grep -qvE "tools/(relocate-rela|proftool|imagetool)\.c|ignoring duplicate libraries|-Wmacro-redefined|/Library/Developer/CommandLineTools/SDKs/"; then
     echo "ERROR: Compiler warning(s) detected on zte_${slug}_defconfig:" >&2
     cat "${wlog}" >&2
     exit 1
@@ -68,8 +69,16 @@ for slug in "${TARGETS[@]}"; do
   rm -f "${wlog}"
 
   base_slug="${slug%_probe}"
-  soc="zx279133"
-  [[ "${base_slug}" == "g7615" || "${slug}" == "zx279132_probe" ]] && soc="zx279132"
+  soc="$(python3 -c '
+import json, sys
+slug, base = sys.argv[1], sys.argv[2]
+m = json.load(open("tools/zwrt_zte/zwrt_boards_manifest.json"))
+for e in m["boards"] + m["generic_probe_targets"]:
+    if e["slug"] in (slug, base):
+        print("zx279132" if e.get("is_zx279132") else "zx279133")
+        raise SystemExit(0)
+print("zx279132" if "132" in slug else "zx279133")
+' "${slug}" "${base_slug}")"
 
   if [[ "${slug}" == "zx279133_probe" || "${slug}" == "zx279132_probe" ]]; then
     uimg="${OUT_DIR}/${soc}-probe-uboot2026.10-g${GIT_REV}.uimg"

@@ -9,55 +9,7 @@ config SYS_VENDOR
 config SYS_CONFIG_NAME
 	default "zte_zx27913x"
 
-choice
-	prompt "ZWRT ZTE ZX279133 / ZX279132 Target Board Profile"
-	default ZWRT_BOARD_G7615AV5
-
-config ZWRT_BOARD_G7615AV5
-	bool "ZTE ZXHN G7615AV5 (ZX279133, zx279133-zte-g7615av5.dts)"
-
-config ZWRT_BOARD_G7615V2
-	bool "ZTE ZXHN G7615V2 (ZX279133, zx279133-zte-g7615v2.dts)"
-
-config ZWRT_BOARD_G7715V5
-	bool "ZTE ZXHN G7715V5 (ZX279133, zx279133-zte-g7715v5.dts)"
-
-config ZWRT_BOARD_F7005MV3
-	bool "ZTE ZXHN F7005MV3 (ZX279133, zx279133-zte-f7005mv3.dts)"
-
-config ZWRT_BOARD_F7005TV3
-	bool "ZTE ZXHN F7005TV3 (ZX279133, zx279133-zte-f7005tv3.dts)"
-
-config ZWRT_BOARD_F7015MV3
-	bool "ZTE ZXHN F7015MV3 (ZX279133, zx279133-zte-f7015mv3.dts)"
-
-config ZWRT_BOARD_F7015TV3
-	bool "ZTE ZXHN F7015TV3 (ZX279133, zx279133-zte-f7015tv3.dts)"
-
-config ZWRT_BOARD_F7015UV3B
-	bool "ZTE ZXHN F7015UV3b (ZX279133, zx279133-zte-f7015uv3b.dts)"
-
-config ZWRT_BOARD_F7615MV3
-	bool "ZTE ZXHN F7615MV3 (ZX279133, zx279133-zte-f7615mv3.dts)"
-
-config ZWRT_BOARD_F7615MV30
-	bool "ZTE ZXHN F7615MV30 (ZX279133, zx279133-zte-f7615mv30.dts)"
-
-config ZWRT_BOARD_F7615UV3B
-	bool "ZTE ZXHN F7615UV3b (ZX279133, zx279133-zte-f7615uv3b.dts)"
-
-config ZWRT_BOARD_G7615
-	bool "ZTE ZXHN G7615 (ZX279132, zx279132-zte-g7615.dts)"
-
-config ZWRT_BOARD_SG350H
-	bool "China Telecom / Star SG350H (ZX279133 Dual SPI-NAND+Denali, zx279133-star-sg350h.dts)"
-
-config ZWRT_BOARD_ZX279133_PROBE
-	bool "ZTE ZX279133 Hardware Adaptation Probe (Read-Only) (ZX279133, zx279133.dtsi (probe-ro))"
-
-config ZWRT_BOARD_ZX279132_PROBE
-	bool "ZTE ZX279132 Hardware Adaptation Probe (Read-Only) (ZX279132, zx279132.dtsi (probe-ro))"
-endchoice
+source "board/zte/zx27913x/Kconfig.boards"
 
 config ZWRT_PROBE_EDITION
 	bool "Hardware Adaptation Read-Only Probe Edition (100% Flash-write-locked)"
@@ -75,6 +27,7 @@ config ZTE_ZX27913X_LAN1_2G5
 	  Brings up the board's 2.5G RJ45 port in U-Boot recovery/TFTP/httpd mode
 	  using either SSP0 + ZX279201 10GBASE-R + UNI57 (Tier 1A) or Direct-SoC
 	  XMAC0/XPCS0/UNI_SERDES Lane 0 (Tier 1B ZX279133) / XMAC1/XPCS1/UNI_SERDES
-	  Lane 1 (Tier 2 ZX279132) with Realtek RTL8221B/8226B & ZTE ZX279051 C45 PHYs.
+	  Lane 1 (Tier 2 ZX279132) with Realtek RTL8221B/8226B, MxL GPY211C,
+	  Motorcomm YT8821 & ZTE ZX279051 PHYs.
 
 endif

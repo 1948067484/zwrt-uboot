@@ -1348,6 +1348,12 @@ static int zx_lan1_phy_init(void)
 			id2 = (int)ZX279051_PHY_ID_VAL;
 			break;
 		}
+		/* Clause-22 fallback for C22-strapped Motorcomm YT8821 (e.g. SG659HZ) */
+		id1 = zx_mdio_c22_diag_read(addr, 0x02);
+		id2 = zx_mdio_c22_diag_read(addr, 0x03);
+		if (id1 == 0x4f51 && (id2 & 0xfff0) == 0xea10)
+			break;
+		id1 = -1;
 	}
 	if (!is_zx051 && (id1 <= 0 || id1 >= 0xffff || id2 < 0 || id2 >= 0xffff))
 		return -ENODEV;
@@ -1405,8 +1411,15 @@ static int zx_lan1_phy_init(void)
 
 		(void)zx_mdio_c45_read(addr, 1, 0x0001);
 		st = zx_mdio_c45_read(addr, 1, 0x0001);
-		if (st < 0 || !(st & BIT(2)))
+		if (st < 0 || st >= 0xffff || !(st & BIT(2))) {
 			(void)zx_mdio_c45_modify(addr, 0x07, 0x0000, 0x1200, 0x1200);
+			if (g_lan1.phy_kind == PHY_KIND_YT8821) {
+				int bmcr = zx_mdio_c22_diag_read(addr, 0x00);
+				if (bmcr >= 0 && bmcr < 0xffff && ((bmcr & 0x0800) || !(bmcr & 0x1000)))
+					(void)zx_mdio_c22_write_ext(addr, 0x00,
+								    (u16)(((u16)bmcr & ~0x0800U) | 0x1200U));
+			}
+		}
 	}
 
 	g_lan1.phy_ready = true;

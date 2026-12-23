@@ -1,0 +1,11 @@
+{
+  "phy_rst_gpio": 36,
+  "phy_rst_active_low": 1,
+  "phy_rst_release_only": 1,
+  "covers_variants": [
+    "ZTE ZXHN G7615 V1 CU (vid=57)",
+    "ZTE ZXHN G7615 V1 CT (vid=91/141)",
+    "ZTE ZXHN G7615 V1 CMCC",
+    "CMCC FTTR HX5-FM1Pro (vid=155)"
+  ]
+}

@@ -50,15 +50,19 @@ struct zx_eth_priv {
 	u8   lan1_up;
 	u32  lan1_speed;
 	u8   lan1_duplex;
-	u8   smac_up[3];
-	u32  smac_speed[3];
-	u8   smac_duplex[3];
+	u8   smac_up[4];
+	u32  smac_speed[4];
+	u8   smac_duplex[4];
 	u64  tx_pkts;
 	u64  rx_pkts;
 };
 
+#define ZX_FIRST_SMAC            (BOARD_HAS_GE_PORT0 ? 0U : 1U)
+#define ZX_FIRST_GE_PHY          (BOARD_HAS_GE_PORT0 ? 0x0aU : 0x0bU)
+
 static struct zx_eth_priv *g_eth_priv;
-static const u8 g_smac_silk_lan[3] = {
+static const u8 g_smac_silk_lan[4] = {
+	BOARD_GE_PORT0_LAN,
 	BOARD_GE_PORT1_LAN,
 	BOARD_GE_PORT2_LAN,
 	BOARD_GE_PORT3_LAN,
@@ -73,9 +77,10 @@ static u16  g_early_c45_id1;
 static bool g_early_c45_is_zx051;
 static u64  g_last_led_poll_ticks;
 
-static inline enum zx_led_role smac_idx_to_led_role(u32 idx)
+static inline enum zx_led_role smac_idx_to_led_role(u32 smac)
 {
-	switch (g_smac_silk_lan[idx]) {
+	switch (g_smac_silk_lan[smac & 3U]) {
+	case 1:  return ZX_LED_LAN1;
 	case 2:  return ZX_LED_LAN2;
 	case 3:  return ZX_LED_LAN3;
 	default: return ZX_LED_LAN4;
@@ -162,7 +167,7 @@ static void zx_mdio0_hw_reset(bool pulse_ext_phy_gpio)
 
 static inline unsigned long zx_mdio_c22_bus(u8 phy)
 {
-	return (phy >= 0x0bU && phy <= 0x0dU) ? ZX_MDIO0_BASE : ZX_EXT_MDIO_BASE;
+	return (phy >= ZX_FIRST_GE_PHY && phy <= 0x0dU) ? ZX_MDIO0_BASE : ZX_EXT_MDIO_BASE;
 }
 
 static noinline int zx_mdio_exec_base(unsigned long base, u32 cmd)
@@ -270,11 +275,11 @@ noinline int zx_mdio_c45_modify(u8 phy, u8 mmd, u16 reg, u16 mask, u16 set)
 	return zx_mdio_c45_write(phy, mmd, reg, (u16)(((u16)cur & ~mask) | (set & mask)));
 }
 
-static const u8 g_ext_c45_addrs[5] = {
+static const u8 g_ext_c45_addrs[6] = {
 #if BOARD_EXT_PHY_ADDR != 0xffU
-	BOARD_EXT_PHY_ADDR, 1, 0, 2, 3
+	BOARD_EXT_PHY_ADDR, 1, 0, 2, 5, 7
 #else
-	1, 0, 2, 3, 7
+	1, 0, 2, 3, 5, 7
 #endif
 };
 
@@ -288,6 +293,10 @@ static bool zx_ext_c45_phy_responding(void)
 		int id2 = zx_mdio_c45_read(a, 1, 0x0003);
 		int id7 = zx_mdio_c45_read(a, 7, 0x0002);
 		if ((id1 > 0 && id1 < 0xffff && id2 >= 0 && id2 < 0xffff) || id7 == 0x84b9)
+			return true;
+		id1 = zx_mdio_c22_read(a, 0x02);
+		id2 = zx_mdio_c22_read(a, 0x03);
+		if (id1 == 0x4f51 && (id2 & 0xfff0) == 0xea10)
 			return true;
 	}
 	return false;
@@ -305,7 +314,7 @@ bool zx_eth_any_phy_linked_fast(void)
 	if (!g_early_phy_ready)
 		zx_mdio0_hw_reset(false);
 
-	for (phy = 0x0b; phy <= 0x0d; phy++) {
+	for (phy = ZX_FIRST_GE_PHY; phy <= 0x0d; phy++) {
 		int bmsr, anlpar;
 
 		(void)zx_mdio_c22_read(phy, 0x01);
@@ -323,7 +332,7 @@ bool zx_eth_any_phy_linked_fast(void)
 		for (i = 0; i < (int)ARRAY_SIZE(g_ext_c45_addrs); i++) {
 			u8 a = g_ext_c45_addrs[i];
 			int id7 = zx_mdio_c45_read(a, 7, 0x0002);
-			int id1, st, lp, r_a402;
+			int id1, id2, st, lp, r_a402;
 
 			if (id7 == 0x84b9) {
 				int ge_st = zx_mdio_c22_read(a, 26);
@@ -332,8 +341,19 @@ bool zx_eth_any_phy_linked_fast(void)
 				break;
 			}
 			id1 = zx_mdio_c45_read(a, 1, 0x0002);
-			if (id1 <= 0 || id1 >= 0xffff)
+			if (id1 <= 0 || id1 >= 0xffff) {
+				id1 = zx_mdio_c22_read(a, 0x02);
+				id2 = zx_mdio_c22_read(a, 0x03);
+				if (id1 == 0x4f51 && (id2 & 0xfff0) == 0xea10) {
+					int bmsr;
+					(void)zx_mdio_c22_read(a, 0x01);
+					bmsr = zx_mdio_c22_read(a, 0x01);
+					if (bmsr >= 0 && bmsr < 0xffff && (bmsr & BIT(2)))
+						return true;
+					break;
+				}
 				continue;
+			}
 			(void)zx_mdio_c45_read(a, 1, 0x0001);
 			st = zx_mdio_c45_read(a, 1, 0x0001);
 			if (st >= 0 && st < 0xffff && (st & BIT(2)))
@@ -364,7 +384,7 @@ static void zx_gmii_phys_init(void)
 	       (void __iomem *)(ZX_NPPT_BASE + 0x200018UL));
 	udelay(200);
 
-	for (phy = 0x0b; phy <= 0x0d; phy++) {
+	for (phy = ZX_FIRST_GE_PHY; phy <= 0x0d; phy++) {
 		int bmcr;
 		zx_mdio_c22_write(phy, 0x17, 0x2448);
 		zx_mdio_c22_write(phy, 0x15, 0x0000);
@@ -376,32 +396,32 @@ static void zx_gmii_phys_init(void)
 
 static void zx_eth_apply_led_mask(u8 cur_mask)
 {
-	u8 diff = g_led_link_seeded ? (u8)(g_led_link_mask ^ cur_mask) : 0x0fU;
-	u32 idx;
+	u8 diff = g_led_link_seeded ? (u8)(g_led_link_mask ^ cur_mask) : 0x1fU;
+	u32 smac;
 
 	g_led_link_mask   = cur_mask;
 	g_led_link_seeded = true;
-	if (diff & BIT(0))
+	if (ZX_LAN1_2G5_COMPILED && (diff & BIT(0)))
 		zx_board_led_set_role(ZX_LED_LAN1, !!(cur_mask & BIT(0)));
-	for (idx = 0; idx < 3U; idx++) {
-		if (diff & BIT(idx + 1U))
-			zx_board_led_set_role(smac_idx_to_led_role(idx), !!(cur_mask & BIT(idx + 1U)));
+	for (smac = ZX_FIRST_SMAC; smac <= 3U; smac++) {
+		if (diff & BIT(smac + 1U))
+			zx_board_led_set_role(smac_idx_to_led_role(smac), !!(cur_mask & BIT(smac + 1U)));
 	}
 }
 
 static u8 zx_eth_sample_phy_links_raw(void)
 {
 	u8 mask = 0;
-	int i;
+	u32 smac;
 
-	for (i = 0; i < 3; i++) {
-		u8 phy = (u8)(0x0b + i);
+	for (smac = ZX_FIRST_SMAC; smac <= 3U; smac++) {
+		u8 phy = (u8)(0x0aU + smac);
 		int bmsr;
 
 		(void)zx_mdio_c22_read(phy, 0x01);
 		bmsr = zx_mdio_c22_read(phy, 0x01);
 		if (bmsr >= 0 && bmsr < 0xffff && (bmsr & BIT(2)))
-			mask |= BIT(i + 1);
+			mask |= BIT(smac + 1U);
 	}
 
 	if (ZX_LAN1_2G5_COMPILED) {
@@ -421,6 +441,13 @@ static u8 zx_eth_sample_phy_links_raw(void)
 				if (r_a402 >= 0 && !(r_a402 & BIT(2)))
 					r_a402 = zx_mdio_c45_read(g_early_c45_addr, 0x1f, 0xa402);
 				if (r_a402 >= 0 && r_a402 < 0xffff && (r_a402 & BIT(2)))
+					mask |= BIT(0);
+			} else if (g_early_c45_id1 == 0x4f51 || g_early_c45_id1 == 0x67c9 ||
+				   g_early_c45_id1 == 0xc133) {
+				int bmsr;
+				(void)zx_mdio_c22_read(g_early_c45_addr, 0x01);
+				bmsr = zx_mdio_c22_read(g_early_c45_addr, 0x01);
+				if (bmsr >= 0 && bmsr < 0xffff && (bmsr & BIT(2)))
 					mask |= BIT(0);
 			}
 		}
@@ -464,6 +491,12 @@ void zx_eth_leds_init(void)
 			}
 			id1 = zx_mdio_c45_read(a, 1, 0x0002);
 			id2 = zx_mdio_c45_read(a, 1, 0x0003);
+			if (id1 <= 0 || id1 >= 0xffff || id2 < 0 || id2 >= 0xffff) {
+				id1 = zx_mdio_c22_read(a, 0x02);
+				id2 = zx_mdio_c22_read(a, 0x03);
+				if (!(id1 == 0x4f51 && (id2 & 0xfff0) == 0xea10))
+					id1 = 0;
+			}
 			if (id1 > 0 && id1 < 0xffff && id2 >= 0 && id2 < 0xffff) {
 				g_early_c45_addr = a;
 				g_early_c45_id1  = (u16)id1;
@@ -581,6 +614,20 @@ static int zx_nppt_engine_init(struct zx_eth_priv *priv)
 	zeth.se_hash_mem = (void __iomem *)ZWRT_ETH_SE_HASH_BASE;
 	zeth.se_hash_size = (phys_addr_t)0x01000000UL;
 	zeth.zx201_tagging = use_zx201;
+#if BOARD_HAS_GE_PORT0
+	zeth.phys_ports[0].ndev = &dummy_ndev;
+	zeth.phys_ports[0].mac_index = 0U;
+	zeth.phys_ports[0].hw_port = 1U;
+	zeth.phys_ports[1].ndev = &dummy_ndev;
+	zeth.phys_ports[1].mac_index = 1U;
+	zeth.phys_ports[1].hw_port = 2U;
+	zeth.phys_ports[2].ndev = &dummy_ndev;
+	zeth.phys_ports[2].mac_index = 2U;
+	zeth.phys_ports[2].hw_port = 3U;
+	zeth.phys_ports[3].ndev = &dummy_ndev;
+	zeth.phys_ports[3].mac_index = 3U;
+	zeth.phys_ports[3].hw_port = 4U;
+#else
 	zeth.phys_ports[0].ndev = &dummy_ndev;
 	zeth.phys_ports[0].mac_index = 1U;
 	zeth.phys_ports[0].hw_port = 2U;
@@ -590,6 +637,7 @@ static int zx_nppt_engine_init(struct zx_eth_priv *priv)
 	zeth.phys_ports[2].ndev = &dummy_ndev;
 	zeth.phys_ports[2].mac_index = 3U;
 	zeth.phys_ports[2].hw_port = 4U;
+#endif
 
 	zx_wdt_pet_all();
 	rc = zx279133_tm_prepare(&zeth);
@@ -708,9 +756,9 @@ static void zx_eth_sync_links(struct zx_eth_priv *priv, bool verbose)
 		priv->lan1_up = 0;
 	}
 
-	for (smac = 1; smac <= 3; smac++) {
+	for (smac = ZX_FIRST_SMAC; smac <= 3; smac++) {
 		u8 phy = (u8)(0x0a + smac);
-		u32 idx = smac - 1;
+		u32 idx = smac;
 		u32 hw_port = smac + 1;
 		u8 silk_lan = g_smac_silk_lan[idx];
 		int bmsr2, ctrl1000, stat1000, adv, lpa;
@@ -827,7 +875,8 @@ static void zx_eth_sync_links(struct zx_eth_priv *priv, bool verbose)
 	g_led_link_mask       = (u8)((priv->lan1_up ? BIT(0) : 0U) |
 				     (priv->smac_up[0] ? BIT(1) : 0U) |
 				     (priv->smac_up[1] ? BIT(2) : 0U) |
-				     (priv->smac_up[2] ? BIT(3) : 0U));
+				     (priv->smac_up[2] ? BIT(3) : 0U) |
+				     (priv->smac_up[3] ? BIT(4) : 0U));
 	g_led_link_seeded     = true;
 	g_last_led_poll_ticks = get_ticks();
 }
@@ -909,10 +958,10 @@ static void zx_idm_enqueue_tx_port(struct zx_eth_priv *priv, const u8 *pkt, u32 
 
 static u8 silk_lan_is_up(const struct zx_eth_priv *priv, u8 want_lan)
 {
-	u32 i;
-	for (i = 0; i < 3U; i++) {
-		if (g_smac_silk_lan[i] == want_lan)
-			return priv->smac_up[i];
+	u32 smac;
+	for (smac = ZX_FIRST_SMAC; smac <= 3U; smac++) {
+		if (g_smac_silk_lan[smac] == want_lan)
+			return priv->smac_up[smac];
 	}
 	return 0;
 }
@@ -940,12 +989,22 @@ static int zx_eth_start(struct udevice *dev)
 			break;
 		mdelay(100);
 	}
-	printf("zx_eth: active ports mask=0x%x (lan1=%s lan2=%s lan3=%s lan4=%s)\n",
+#if BOARD_HAS_GE_PORT0 && BOARD_HAS_EXT_LAN1
+	printf("zx_eth: active ports mask=0x%x (lan1=%s lan2=%s lan3=%s lan4=%s lan5=%s)\n",
 	       priv->active_mask,
 	       priv->lan1_up ? "UP" : "down",
 	       silk_lan_is_up(priv, 2U) ? "UP" : "down",
 	       silk_lan_is_up(priv, 3U) ? "UP" : "down",
+	       silk_lan_is_up(priv, 4U) ? "UP" : "down",
+	       silk_lan_is_up(priv, 5U) ? "UP" : "down");
+#else
+	printf("zx_eth: active ports mask=0x%x (lan1=%s lan2=%s lan3=%s lan4=%s)\n",
+	       priv->active_mask,
+	       (priv->lan1_up || silk_lan_is_up(priv, 1U)) ? "UP" : "down",
+	       silk_lan_is_up(priv, 2U) ? "UP" : "down",
+	       silk_lan_is_up(priv, 3U) ? "UP" : "down",
 	       silk_lan_is_up(priv, 4U) ? "UP" : "down");
+#endif
 	return 0;
 }
 
@@ -953,7 +1012,11 @@ static int zx_eth_send(struct udevice *dev, void *packet, int length)
 {
 	struct zx_eth_priv *priv = dev_get_priv(dev);
 	const u8 *pkt = packet;
+#if BOARD_HAS_GE_PORT0
+	static const u8 hw_ports[5] = { BOARD_PRIMARY_HW_PORT, 1, 2, 3, 4 };
+#else
 	static const u8 hw_ports[4] = { BOARD_PRIMARY_HW_PORT, 2, 3, 4 };
+#endif
 	u32 queued = 0, i;
 
 	if (length < 1 || length > 1536)
@@ -1206,6 +1269,9 @@ void zx_eth_quiesce_for_linux(void)
 	       (void __iomem *)(ZX_NPPT_BASE + xmac_off + 0x10UL));
 	writel(readl((void __iomem *)(ZX_NPPT_BASE + xmac_off + 0x00UL)) & ~1U,
 	       (void __iomem *)(ZX_NPPT_BASE + xmac_off + 0x00UL));
+#if BOARD_HAS_GE_PORT0
+	zx_smac_disable(0);
+#endif
 	zx_smac_disable(1);
 	zx_smac_disable(2);
 	zx_smac_disable(3);
