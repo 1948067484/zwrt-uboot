@@ -19,6 +19,7 @@
 
 #define ZX_ACTIVE_XMAC_OFF   (BOARD_PRIMARY_XMAC == 0U ? 0x140000UL : 0x180000UL)
 #define ZX_ACTIVE_XPCS_BASE  (BOARD_PRIMARY_XMAC == 0U ? ZX_XPCS0_BASE : ZX_XPCS1_BASE)
+#define ZX_ACTIVE_XPCS_CLK   (BOARD_PRIMARY_XMAC == 0U ? BIT(8) : BIT(9))
 #define ZX_ACTIVE_XMAC_RST   (BOARD_PRIMARY_XMAC == 0U ? BIT(10) : BIT(11))
 #define ZX_ACTIVE_SOPC_RDY   (BOARD_PRIMARY_XMAC == 0U ? 0x342a4UL : 0x342a8UL)
 #define ZX_ACTIVE_SOPC_SEND  (BOARD_PRIMARY_XMAC == 0U ? 0x342c0UL : 0x342c4UL)
@@ -732,7 +733,7 @@ static noinline u16 xpcs_read(u8 mmd, u16 reg)
 
 u16 zx_xpcs0_diag_read(u8 mmd, u16 reg)
 {
-	if (!(readl((void __iomem *)(ZX_TOPCRM_BASE + 0x44)) & 0x100U))
+	if (!(readl((void __iomem *)(ZX_TOPCRM_BASE + 0x44)) & ZX_ACTIVE_XPCS_CLK))
 		return 0xffffU;
 	return xpcs_read(mmd, reg);
 }
@@ -959,6 +960,7 @@ static void zx_soc_xpcs_apply_sgmii(u32 speed, u8 full_duplex, bool sgmii_an)
 }
 
 static int zx_rtl822x_disable_serdes_an(u8 addr);
+static void zx_yt8821_config_serdes(u8 addr, bool force_2500basex);
 
 static int zx_soc_setup_direct_xmac(bool is_2500basex, u32 speed, u8 full_duplex)
 {
@@ -1001,6 +1003,9 @@ static int zx_soc_setup_direct_xmac(bool is_2500basex, u32 speed, u8 full_duplex
 			u16 sg_clr = is_2500basex ? BIT(12) : (BIT(12) | BIT(9));
 
 			(void)zx_mdio_c45_modify(g_lan1.phy_addr, 0x1e, 0x0008, sg_clr, 0);
+		} else if (g_lan1.phy_kind == PHY_KIND_YT8821) {
+			if (attempt == 0)
+				zx_yt8821_config_serdes(g_lan1.phy_addr, false);
 		}
 
 		ret = zx_soc_uni_serdes_power_on(serdes_mode);
@@ -1227,6 +1232,36 @@ static int zx_rtl822x_disable_serdes_an(u8 addr)
 	return -ETIMEDOUT;
 }
 
+static void zx_yt8821_ext_modify(u8 addr, u16 ext_reg, u16 mask, u16 set)
+{
+	int cur;
+
+	if (zx_mdio_c22_write_ext(addr, 0x1e, ext_reg))
+		return;
+	cur = zx_mdio_c22_diag_read(addr, 0x1f);
+	if (cur >= 0 && cur < 0xffff)
+		(void)zx_mdio_c22_write_ext(addr, 0x1f, (u16)(((u16)cur & ~mask) | set));
+}
+
+static void zx_yt8821_config_serdes(u8 addr, bool force_2500basex)
+{
+	int bmcr;
+
+	/* Match Linux 7.3 motorcomm.c yt8821_config_init() + yt8821_serdes_init():
+	 * 1) YT8521_CHIP_CONFIG_REG (0xA001)[2:0]: 1=FORCE_BX2500 (ZX279201), 0=AUTO_BX2500_SGMII
+	 * 2) Select FIBER/SerDes space (0xA000 = 0x2), clear MII_BMCR.ANENABLE (BIT(12)) so
+	 *    SerDes in-band AN is disabled (matching XPCS0 MLO_AN_PHY), enable SDS VCO_LDO (0x23)
+	 * 3) Restore UTP space (0xA000 = 0x0) for copper status reads.
+	 */
+	zx_yt8821_ext_modify(addr, 0xa001U, 0x0007U, force_2500basex ? 0x0001U : 0x0000U);
+	zx_yt8821_ext_modify(addr, 0xa000U, 0x0002U, 0x0002U);
+	bmcr = zx_mdio_c22_diag_read(addr, 0x00);
+	if (bmcr >= 0 && bmcr < 0xffff && (bmcr & BIT(12)))
+		(void)zx_mdio_c22_write_ext(addr, 0x00, (u16)((u16)bmcr & ~BIT(12)));
+	zx_yt8821_ext_modify(addr, 0x0023U, 0x8100U, 0x8000U);
+	zx_yt8821_ext_modify(addr, 0xa000U, 0x0002U, 0x0000U);
+}
+
 static void zx_rtl822x_config_serdes(u8 addr, bool use_2500basex_ra)
 {
 	u16 target_697a = use_2500basex_ra ? 0x0002U : 0x0000U;
@@ -1290,8 +1325,8 @@ static int zx_lan1_phy_init(void)
 	if (BOARD_EXT_PHY_ADDR < 32U)
 		cand_addrs[n_cand++] = (u8)BOARD_EXT_PHY_ADDR;
 	{
-		static const u8 def_addrs[8] = { 1, 0, 2, 3, 4, 5, 6, 7 };
-		for (i = 0; i < 8; i++) {
+		static const u8 def_addrs[9] = { 1, 0, 2, 3, 4, 5, 6, 7, 10 };
+		for (i = 0; i < 9; i++) {
 			if (def_addrs[i] != BOARD_EXT_PHY_ADDR)
 				cand_addrs[n_cand++] = def_addrs[i];
 		}
@@ -1313,6 +1348,12 @@ static int zx_lan1_phy_init(void)
 			id2 = (int)ZX279051_PHY_ID_VAL;
 			break;
 		}
+		/* Clause-22 fallback for C22-strapped Motorcomm YT8821 (e.g. SG659HZ) */
+		id1 = zx_mdio_c22_diag_read(addr, 0x02);
+		id2 = zx_mdio_c22_diag_read(addr, 0x03);
+		if (id1 == 0x4f51 && (id2 & 0xfff0) == 0xea10)
+			break;
+		id1 = -1;
 	}
 	if (!is_zx051 && (id1 <= 0 || id1 >= 0xffff || id2 < 0 || id2 >= 0xffff))
 		return -ENODEV;
@@ -1358,17 +1399,27 @@ static int zx_lan1_phy_init(void)
 		if (!copper_up && ((pma >= 0 && (pma & 0x0800)) || (an >= 0 && !(an & 0x1000))))
 			(void)zx_mdio_c45_modify(addr, 0x07, 0x0000, 0x1000, 0x1200);
 	} else {
-		if (id1 == 0x4f51 && (id2 & 0xfff0) == 0xea10)
+		if (id1 == 0x4f51 && (id2 & 0xfff0) == 0xea10) {
 			g_lan1.phy_kind = PHY_KIND_YT8821;
-		else if (id1 == 0x67c9 || id1 == 0xc133)
+			if (g_lan1.topo_probed)
+				zx_yt8821_config_serdes(addr, g_lan1.zx201_present);
+		} else if (id1 == 0x67c9 || id1 == 0xc133) {
 			g_lan1.phy_kind = PHY_KIND_MXL_GPY;
-		else
+		} else {
 			g_lan1.phy_kind = PHY_KIND_GEN_C45;
+		}
 
 		(void)zx_mdio_c45_read(addr, 1, 0x0001);
 		st = zx_mdio_c45_read(addr, 1, 0x0001);
-		if (st < 0 || !(st & BIT(2)))
+		if (st < 0 || st >= 0xffff || !(st & BIT(2))) {
 			(void)zx_mdio_c45_modify(addr, 0x07, 0x0000, 0x1200, 0x1200);
+			if (g_lan1.phy_kind == PHY_KIND_YT8821) {
+				int bmcr = zx_mdio_c22_diag_read(addr, 0x00);
+				if (bmcr >= 0 && bmcr < 0xffff && ((bmcr & 0x0800) || !(bmcr & 0x1000)))
+					(void)zx_mdio_c22_write_ext(addr, 0x00,
+								    (u16)(((u16)bmcr & ~0x0800U) | 0x1200U));
+			}
+		}
 	}
 
 	g_lan1.phy_ready = true;
@@ -1410,7 +1461,14 @@ bool zx279201_lan1_probe_topology(void)
 		}
 
 		if (!g_lan1.zx201_present) {
+			u32 c1 = zx_board_stock_lsp1_14();
+
 			writel(0, (void __iomem *)(ZX_SSP0_BASE + 0x04));
+			writel(c1, (void __iomem *)(ZX_LSP1_CRM_BASE + 0x14));
+			/* Restore stock p1-0..p1-4 pinmux (protects GPIO16 PHY_RST on non-201 boards) */
+			writel(zx_board_stock_pinctrl_mux(1U), (void __iomem *)(ZX_PINCTRL_BASE + 0x04));
+			g_lan1.ssp_ready = false;
+			g_ssp0_touched   = false;
 #if ZX_HAS_DIRECT_SOC_LAN1
 			g_lan1.direct_soc_mode = true;
 #endif
@@ -1423,6 +1481,8 @@ bool zx279201_lan1_probe_topology(void)
 
 	if (g_lan1.phy_ready && zx_phy_is_realtek(g_lan1.phy_kind))
 		zx_rtl822x_config_serdes(g_lan1.phy_addr, g_lan1.zx201_present);
+	else if (g_lan1.phy_ready && g_lan1.phy_kind == PHY_KIND_YT8821)
+		zx_yt8821_config_serdes(g_lan1.phy_addr, g_lan1.zx201_present);
 
 	return g_lan1.zx201_present;
 }
@@ -1574,6 +1634,44 @@ static bool zx_lan1_poll_phy(u32 *speed_out, u8 *duplex_out, bool *is_2500basex_
 			default:
 				speed = 10;
 				is_2g5 = false;
+				break;
+			}
+		} else {
+			if (st2 < 0 || !(st2 & BIT(2)))
+				return false;
+			speed = 2500;
+			duplex = 1;
+			is_2g5 = true;
+		}
+	} else if (g_lan1.phy_kind == PHY_KIND_YT8821) {
+		int ssr;
+
+		/* Motorcomm YT8821 negotiated copper status in UTP space (0xA000=0)
+		 * C22 YTPHY_SPECIFIC_STATUS_REG (0x11): BIT(10)=link, BIT(13)=duplex,
+		 * ((0x3<<14)|BIT(9)): BIT(9)=2500M, 2<<14=1000M, 1<<14=100M, 0=10M.
+		 */
+		zx_yt8821_ext_modify(addr, 0xa000U, 0x0002U, 0x0000U);
+		ssr = zx_mdio_c22_diag_read(addr, 0x11);
+		if (ssr >= 0 && ssr < 0xffff) {
+			if (!(ssr & BIT(10)))
+				return false;
+			duplex = (u8)((ssr >> 13) & 1);
+			switch (ssr & ((0x3 << 14) | BIT(9))) {
+			case BIT(9):
+				speed = 2500;
+				is_2g5 = true;
+				break;
+			case (0x2 << 14):
+				speed = 1000;
+				is_2g5 = g_lan1.zx201_present;
+				break;
+			case (0x1 << 14):
+				speed = 100;
+				is_2g5 = g_lan1.zx201_present;
+				break;
+			default:
+				speed = 10;
+				is_2g5 = g_lan1.zx201_present;
 				break;
 			}
 		} else {
@@ -1821,7 +1919,7 @@ static noinline void zx_ssp0_align_fifo_mod32(void)
 
 static void zx_soc_xpcs_restore_por(bool pulse_10g_lpower)
 {
-	if (!(readl((void __iomem *)(ZX_TOPCRM_BASE + 0x44)) & 0x100U))
+	if (!(readl((void __iomem *)(ZX_TOPCRM_BASE + 0x44)) & ZX_ACTIVE_XPCS_CLK))
 		return;
 	(void)zx_soc_xpcs_init();
 	xpcs_write(3, 0x8005, 0x0000);
@@ -1846,12 +1944,16 @@ static noinline void zx279201_lan1_stop_hw(bool for_linux)
 {
 	ulong xmac = ZX_NPPT_BASE + ZX_ACTIVE_XMAC_OFF;
 	bool keep_10g_serdes = false;
+	u32 top44 = readl((void __iomem *)(ZX_TOPCRM_BASE + 0x44));
+	u32 top48 = readl((void __iomem *)(ZX_TOPCRM_BASE + 0x48));
 
-	writel(0, (void __iomem *)(ZX_NPPT_BASE + ZX_ACTIVE_SOPC_SEND));
-	writel(readl((void __iomem *)(xmac + 0x10)) & ~1U, (void __iomem *)(xmac + 0x10));
-	writel(readl((void __iomem *)(xmac + 0x00)) & ~1U, (void __iomem *)(xmac + 0x00));
+	if (((top44 & 0x11U) == 0x11U) && (top48 & ZX_ACTIVE_XMAC_RST)) {
+		writel(0, (void __iomem *)(ZX_NPPT_BASE + ZX_ACTIVE_SOPC_SEND));
+		writel(readl((void __iomem *)(xmac + 0x10)) & ~1U, (void __iomem *)(xmac + 0x10));
+		writel(readl((void __iomem *)(xmac + 0x00)) & ~1U, (void __iomem *)(xmac + 0x00));
+	}
 
-	if (readl((void __iomem *)(ZX_TOPCRM_BASE + 0x44)) & 0x100U)
+	if (top44 & ZX_ACTIVE_XPCS_CLK)
 		xpcs_modify(3, 0x8005, 0x0010, 0x0000);
 
 	if (for_linux && g_lan1.phy_ready && g_lan1.phy_kind != PHY_KIND_ZX279051) {

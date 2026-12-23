@@ -59,19 +59,35 @@ if [[ -z "$BOARD" ]]; then
 	BOARD="${base%.uimg}"
 fi
 
-if [[ -z "$SOC" ]]; then
-	case "$BOARD" in
-		g7615|g7615_probe|g7615a|g7615a_probe) SOC="zx279132" ;;
-		*) SOC="zx279133" ;;
-	esac
-fi
-
-if [[ -z "$COMPAT" ]]; then
+if [[ -z "$SOC" || -z "$COMPAT" ]]; then
 	base_board="${BOARD%_probe}"
-	dts_match="$(ls "$UBOOT_ROOT"/arch/arm/dts/*-"${base_board}"-uboot.dts 2>/dev/null | head -n 1 || true)"
-	if [[ -n "$dts_match" && -f "$dts_match" ]]; then
-		COMPAT="$(python3 -c 'import re,sys; s=open(sys.argv[1]).read(); m=re.search(r"compatible\s*=\s*\"([^\"]+)\"", s); print(m.group(1) if m else "")' "$dts_match")"
-	fi
+	read_meta="$(python3 - "$UBOOT_ROOT" "$BOARD" "$base_board" <<'PYMETA'
+import json, os, re, sys
+root, board, base = sys.argv[1:4]
+soc, compat = "", ""
+man_p = os.path.join(root, "tools/zwrt_zte/zwrt_boards_manifest.json")
+if os.path.isfile(man_p):
+    man = json.load(open(man_p, "r", encoding="utf-8"))
+    for entry in man.get("boards", []) + man.get("generic_probe_targets", []):
+        if entry.get("slug") in (board, base):
+            soc = "zx279132" if entry.get("is_zx279132") else "zx279133"
+            cs = entry.get("compatibles") or []
+            if cs and not entry.get("is_generic_probe"):
+                compat = cs[0]
+            break
+prof_p = os.path.join(root, "board/zte/zx27913x/profiles", f"{base}.h")
+if not soc and os.path.isfile(prof_p):
+    txt = open(prof_p, "r", encoding="utf-8").read()
+    m = re.search(r"#define\s+BOARD_IS_ZX279132\s+(\d+)", txt)
+    if m:
+        soc = "zx279132" if int(m.group(1)) else "zx279133"
+if not soc:
+    soc = "zx279132" if "132" in board else "zx279133"
+print(f"{soc}|{compat}")
+PYMETA
+)"
+	[[ -z "$SOC" ]] && SOC="${read_meta%%|*}"
+	[[ -z "$COMPAT" ]] && COMPAT="${read_meta#*|}"
 fi
 
 TMP_DIR="$(mktemp -d /tmp/zwrt_inst_build.XXXXXX)"

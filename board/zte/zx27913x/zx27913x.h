@@ -38,9 +38,17 @@
 #define ZX_XPCS0_BASE            0x1a000000UL
 #define ZX_XPCS1_BASE            0x1b000000UL
 
-#define SPINAND_PAGE_SIZE        2048U
+#ifndef BOARD_IS_ZX279131
+#define BOARD_IS_ZX279131        0
+#endif
+#ifndef BOARD_IS_ZX279132
+#define BOARD_IS_ZX279132        0
+#endif
+
+#define SPINAND_PAGE_SIZE        BOARD_NAND_PAGE_SIZE
 #define SPINAND_PAGES_PER_BLK    64U
-#define SPINAND_BLK_SIZE         0x20000U
+#define SPINAND_BLK_SIZE         (SPINAND_PAGE_SIZE * SPINAND_PAGES_PER_BLK)
+#define SPINAND_PLANE_COL_BIT    (SPINAND_PAGE_SIZE << 1)
 #define SPINAND_MAX_BLKS         4096U		/* Supports up to 512 MiB SPI-NAND */
 #define SPINAND_TOTAL_BLKS       zx_spifc_total_blks()
 
@@ -57,29 +65,26 @@
 #define BOARD_EXT_PHY_ADDR       0xffU		/* 0xff = auto-probe */
 #endif
 
-#if BOARD_MTD1_SIZE == 0x00200000U && BOARD_STOCK_ENV_SIZE == 0x00080000U
+#if BOARD_MTD1_SIZE == 0x00200000U
 /*
- * 2 MiB boot partition with 512 KiB stock Env at 0x180000..0x200000 (e.g. SG350H):
- * Stock U-Boot occupies 0x000000..0x0d1630 (Blk 0..6); place dual slots + 1-blk
- * zero-wear cfg pool strictly in the 640 KiB free gap 0x0e0000..0x180000 (Blk 7..11)
- * so the 512 KiB factory Env CRC32 is never corrupted.
+ * 2 MiB boot/u-boot partition: runtime CRC32 auto-detection in zx27913x_spifc_nand.c
+ * mirrors host zwrt_uboot_install.c to distinguish 2m-512k (512 KiB stock Env @ 0x180000,
+ * slots @ 0x0e0000/0x120000, cfg @ 0x160000) vs 2m-128k (128 KiB stock Env @ 0x180000,
+ * slots @ 0x100000/0x140000, cfg @ 0x1a0000), failing closed if stock Env CRC32 is unverified.
  */
-#define UBOOT_SLOT_A_OFF         0x000e0000U
-#define UBOOT_SLOT_B_OFF         0x00120000U
-#define UBOOT_SLOT_SIZE          0x00040000U
-#define ZWRT_CFG_POOL_OFF        0x00160000U
-#define ZWRT_CFG_POOL_SIZE       0x00020000U
-#define UBOOT_STOCK_ENV_OFF      0x00180000U
-#define UBOOT_STOCK_ENV_SIZE     0x00080000U
-#elif BOARD_MTD1_SIZE == 0x00200000U
-/* 2 MiB boot/u-boot partition with 128 KiB stock Env (0x180000..0x1a0000) + 384 KiB cfg pool */
-#define UBOOT_SLOT_A_OFF         0x00100000U
-#define UBOOT_SLOT_B_OFF         0x00140000U
+u32  zx_mtd1_slot_a_off(void);
+u32  zx_mtd1_slot_b_off(void);
+u32  zx_mtd1_cfg_pool_off(void);
+u32  zx_mtd1_cfg_pool_size(void);
+u32  zx_mtd1_stock_env_size(void);
+bool zx_mtd1_layout_verified(void);
+#define UBOOT_SLOT_A_OFF         zx_mtd1_slot_a_off()
+#define UBOOT_SLOT_B_OFF         zx_mtd1_slot_b_off()
 #define UBOOT_SLOT_SIZE          0x00040000U
 #define UBOOT_STOCK_ENV_OFF      0x00180000U
-#define UBOOT_STOCK_ENV_SIZE     0x00020000U
-#define ZWRT_CFG_POOL_OFF        0x001a0000U
-#define ZWRT_CFG_POOL_SIZE       0x00060000U
+#define UBOOT_STOCK_ENV_SIZE     zx_mtd1_stock_env_size()
+#define ZWRT_CFG_POOL_OFF        zx_mtd1_cfg_pool_off()
+#define ZWRT_CFG_POOL_SIZE       zx_mtd1_cfg_pool_size()
 #else
 /* 3 MiB u-boot partition tail dual-slot + 3-block zero-wear cfg pool (SOBS v1.0) */
 #define UBOOT_SLOT_A_OFF         0x001c0000U
@@ -215,6 +220,8 @@ bool zx_board_phy_rst_just_released(void);
 extern bool g_zwrt_cli_idle;
 void zwrt_bg_quiesce_for_linux(void);
 u32  zx_board_stock_lsp1_14(void);
+u32  zx_board_stock_pinctrl_mux(unsigned int idx);
+int  zx_board_pre_snap_pin_mux(unsigned int pin);
 void zx_board_restore_pre_linux_clocks(void);
 bool zwrt_poll_recovery_key(const char **name_out);
 const char *zwrt_keys_status_str(void);
@@ -285,6 +292,10 @@ struct ubi_vol_spec {
 	u8          autoresize;
 };
 int zx_nand_ubi_wrap_flash(const char *part_name, const struct ubi_vol_spec *vols, u32 nvols);
+bool zx_nand_has_concat_ubi(void);
+int zx_nand_ubi_wrap_flash_concat(const struct ubi_vol_spec *vols, u32 nvols);
+int zx_nand_flash_concat_raw(const u8 *data, u32 len);
+int zx_nand_wipe_concat_volume(const char *vol_name);
 
 #define ZX_UBI_MAX_VOLS 16
 
@@ -464,6 +475,11 @@ static inline bool zx279201_lan1_sync(bool verbose, u32 *speed_out, u8 *duplex_o
 	return false;
 }
 static inline bool zx279201_lan1_uses_tag(void) { return false; }
+static inline void zx279201_format_ssp_diag(char *buf, size_t cap)
+{
+	if (buf && cap)
+		buf[0] = '\0';
+}
 static inline void zx279201_lan1_quiesce_for_linux(void) { }
 static inline int zx279201_lan1_set_enabled(bool en) { (void)en; return -19; }
 static inline void zx279201_lan1_get_diag(struct zx_lan1_diag *out)

@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: GPL-2.0+
+# Auto-generated per-board Kconfig menu — add new DTS to tools/zwrt_zte/dts/ or add entry here
+
+choice
+	prompt "ZWRT ZX279133 / ZX279132 Target Board Profile"
+	default ZWRT_BOARD_G7615AV5
+
+config ZWRT_BOARD_G7615AV5
+	bool "ZTE ZXHN G7615AV5 (ZX279133, zx279133-zte-g7615av5.dts)"
+
+config ZWRT_BOARD_G7615V2
+	bool "ZTE ZXHN G7615V2 (ZX279133, zx279133-zte-g7615v2.dts)"
+
+config ZWRT_BOARD_G7715V5
+	bool "ZTE ZXHN G7715V5 (ZX279133, zx279133-zte-g7715v5.dts)"
+
+config ZWRT_BOARD_G7606V6
+	bool "ZTE ZXHN G7606V6 (ZX279133, zx279133-zte-g7606v6.dts)"
+
+config ZWRT_BOARD_G7611V2
+	bool "ZTE ZXHN G7611V2 (ZX279133, zx279133-zte-g7611v2.dts)"
+
+config ZWRT_BOARD_G100S_17N3
+	bool "ZTE ZXEN G100S/G100P-17N3 (512M) (ZX279133, zx279133-zte-g100s-17n3.dts)"
+
+config ZWRT_BOARD_F7005MV3
+	bool "ZTE ZXHN F7005MV3 (ZX279133, zx279133-zte-f7005mv3.dts)"
+
+config ZWRT_BOARD_F7005TV3
+	bool "ZTE ZXHN F7005TV3 (ZX279133, zx279133-zte-f7005tv3.dts)"
+
+config ZWRT_BOARD_F7015MV3
+	bool "ZTE ZXHN F7015MV3 (ZX279133, zx279133-zte-f7015mv3.dts)"
+
+config ZWRT_BOARD_F7015TV3
+	bool "ZTE ZXHN F7015TV3 (ZX279133, zx279133-zte-f7015tv3.dts)"
+
+config ZWRT_BOARD_F7015UV3B
+	bool "ZTE ZXHN F7015UV3b (ZX279133, zx279133-zte-f7015uv3b.dts)"
+
+config ZWRT_BOARD_F7615MV3
+	bool "ZTE ZXHN F7615MV3 (ZX279133, zx279133-zte-f7615mv3.dts)"
+
+config ZWRT_BOARD_F7615MV30
+	bool "ZTE ZXHN F7615MV30 (ZX279133, zx279133-zte-f7615mv30.dts)"
+
+config ZWRT_BOARD_F7615UV3B
+	bool "ZTE ZXHN F7615UV3b (ZX279133, zx279133-zte-f7615uv3b.dts)"
+
+config ZWRT_BOARD_SG350H
+	bool "STAR SG350H (ZX279133, zx279133-star-sg350h.dts)"
+
+config ZWRT_BOARD_SG651H
+	bool "STAR SG651H (ZX279133, zx279133-star-sg651h.dts)"
+
+config ZWRT_BOARD_SG659HZ
+	bool "STAR-NET SG659HZ (ZX279133, zx279133-star-sg659hz.dts)"
+
+config ZWRT_BOARD_FXM6000
+	bool "CMCC FXM6000 (ZX279133, zx279133-cmcc-fxm6000.dts)"
+
+config ZWRT_BOARD_DCMG150
+	bool "CMDC DCMG150 (ZX279133, zx279133-cmdc-dcmg150.dts)"
+
+config ZWRT_BOARD_HX5_9SALITE
+	bool "CMDC HX5-9saLite (ZX279133, zx279133-cmdc-hx5-9salite.dts)"
+
+config ZWRT_BOARD_D849N_CU
+	bool "Skyworth SK-D849N CU (ZX279133, zx279133-skyworth-d849n-cu.dts)"
+
+config ZWRT_BOARD_SK_D840L
+	bool "Skyworth SK-D840L (ZX279133, zx279133-skyworth-sk-d840l.dts)"
+
+config ZWRT_BOARD_SK_D840N
+	bool "Skyworth SK-D840N (ZX279133, zx279133-skyworth-sk-d840n.dts)"
+
+config ZWRT_BOARD_SK_D841N
+	bool "Skyworth SK-D841N (ZX279133, zx279133-skyworth-sk-d841n.dts)"
+
+config ZWRT_BOARD_SK_D847N
+	bool "Skyworth SK-D847N (ZX279133, zx279133-skyworth-sk-d847n.dts)"
+
+config ZWRT_BOARD_G7615
+	bool "ZTE ZXHN G7615 (ZX279132, zx279132-zte-g7615.dts)"
+
+config ZWRT_BOARD_G7615A
+	bool "ZTE ZXHN G7615A (ZX279132, zx279132-zte-g7615a.dts)"
+
+config ZWRT_BOARD_CMDC_HX5_FM1PRO
+	bool "CMDC HX5-FM1Pro (ZX279132, zx279132-cmdc-hx5-fm1pro.dts)"
+
+config ZWRT_BOARD_ZTE_HX5_FM1PRO
+	bool "ZTE ZXHN HX5-FM1Pro (ZX279132, zx279132-zte-hx5-fm1pro.dts)"
+
+config ZWRT_BOARD_ZX279133_PROBE
+	bool "ZTE ZX279133 Hardware Adaptation Probe (Read-Only) (ZX279133, zx279133.dtsi (probe-ro))"
+
+config ZWRT_BOARD_ZX279132_PROBE
+	bool "ZTE ZX279132 Hardware Adaptation Probe (Read-Only) (ZX279132, zx279132.dtsi (probe-ro))"
+
+source "board/zte/zx27913x/Kconfig.boards.standalone"
+
+endchoice

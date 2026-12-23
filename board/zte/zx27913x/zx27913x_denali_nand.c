@@ -454,7 +454,9 @@ static bool d_check_erased_page(u32 page, u32 *page32)
 		}
 	}
 	oob_len = min_t(u32, g_denali.spare_sz, (u32)sizeof(oob));
-	if (oob_len && d_read_oob_map11(page, SPINAND_PAGE_SIZE, oob, oob_len) == 0) {
+	if (oob_len) {
+		if (d_read_oob_map11(page, SPINAND_PAGE_SIZE, oob, oob_len) != 0)
+			return false;
 		for (i = 0; i < oob_len; i++) {
 			if (oob[i] != 0xffU) {
 				zero_bits += (u32)__builtin_popcount((u32)(~oob[i] & 0xffU));

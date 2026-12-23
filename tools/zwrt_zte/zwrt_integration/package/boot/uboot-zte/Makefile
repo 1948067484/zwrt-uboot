@@ -24,19 +24,19 @@ define U-Boot/Default
 endef
 
 define U-Boot/zte_g7615av5
-  NAME:=ZTE ZXHN G7615AV5 (ZX279133 FTTR)
+  NAME:=ZTE ZXHN G7615AV5 (ZX279133)
   UBOOT_CONFIG:=zte_g7615av5
   UBOOT_SHORT_SLUG:=g7615av5
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=g7615av5 ZX279133 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7615av5
   BUILD_DEVICES:=zte_g7615av5
 endef
 define U-Boot/zte_g7615av5_probe
-  NAME:=ZTE ZXHN G7615AV5 (ZX279133 FTTR) [Per-Board PROBE-RO]
+  NAME:=ZTE ZXHN G7615AV5 (ZX279133) [Per-Board PROBE-RO]
   UBOOT_CONFIG:=zte_g7615av5_probe
   UBOOT_SHORT_SLUG:=g7615av5-probe-ro
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=g7615av5 PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7615av5-probe
   BUILD_DEVICES:=zte_g7615av5
 endef
 define U-Boot/zte_g7615v2
@@ -44,7 +44,7 @@ define U-Boot/zte_g7615v2
   UBOOT_CONFIG:=zte_g7615v2
   UBOOT_SHORT_SLUG:=g7615v2
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=g7615v2 ZX279133 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7615v2
   BUILD_DEVICES:=zte_g7615v2
 endef
 define U-Boot/zte_g7615v2_probe
@@ -52,31 +52,79 @@ define U-Boot/zte_g7615v2_probe
   UBOOT_CONFIG:=zte_g7615v2_probe
   UBOOT_SHORT_SLUG:=g7615v2-probe-ro
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=g7615v2 PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7615v2-probe
   BUILD_DEVICES:=zte_g7615v2
 endef
 define U-Boot/zte_g7715v5
-  NAME:=ZTE ZXHN G7715V5 (ZX279133 FTTR)
+  NAME:=ZTE ZXHN G7715V5 (ZX279133)
   UBOOT_CONFIG:=zte_g7715v5
   UBOOT_SHORT_SLUG:=g7715v5
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=g7715v5 ZX279133 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7715v5
   BUILD_DEVICES:=zte_g7715v5
 endef
 define U-Boot/zte_g7715v5_probe
-  NAME:=ZTE ZXHN G7715V5 (ZX279133 FTTR) [Per-Board PROBE-RO]
+  NAME:=ZTE ZXHN G7715V5 (ZX279133) [Per-Board PROBE-RO]
   UBOOT_CONFIG:=zte_g7715v5_probe
   UBOOT_SHORT_SLUG:=g7715v5-probe-ro
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=g7715v5 PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7715v5-probe
   BUILD_DEVICES:=zte_g7715v5
+endef
+define U-Boot/zte_g7606v6
+  NAME:=ZTE ZXHN G7606V6 (ZX279133)
+  UBOOT_CONFIG:=zte_g7606v6
+  UBOOT_SHORT_SLUG:=g7606v6
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7606v6
+  BUILD_DEVICES:=zte_g7606v6
+endef
+define U-Boot/zte_g7606v6_probe
+  NAME:=ZTE ZXHN G7606V6 (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_g7606v6_probe
+  UBOOT_SHORT_SLUG:=g7606v6-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7606v6-probe
+  BUILD_DEVICES:=zte_g7606v6
+endef
+define U-Boot/zte_g7611v2
+  NAME:=ZTE ZXHN G7611V2 (ZX279133)
+  UBOOT_CONFIG:=zte_g7611v2
+  UBOOT_SHORT_SLUG:=g7611v2
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7611v2
+  BUILD_DEVICES:=zte_g7611v2
+endef
+define U-Boot/zte_g7611v2_probe
+  NAME:=ZTE ZXHN G7611V2 (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_g7611v2_probe
+  UBOOT_SHORT_SLUG:=g7611v2-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7611v2-probe
+  BUILD_DEVICES:=zte_g7611v2
+endef
+define U-Boot/zte_g100s_17n3
+  NAME:=ZTE ZXEN G100S/G100P-17N3 (512M) (ZX279133)
+  UBOOT_CONFIG:=zte_g100s_17n3
+  UBOOT_SHORT_SLUG:=g100s_17n3
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g100s_17n3
+  BUILD_DEVICES:=zte_g100s-17n3
+endef
+define U-Boot/zte_g100s_17n3_probe
+  NAME:=ZTE ZXEN G100S/G100P-17N3 (512M) (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_g100s_17n3_probe
+  UBOOT_SHORT_SLUG:=g100s_17n3-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g100s_17n3-probe
+  BUILD_DEVICES:=zte_g100s-17n3
 endef
 define U-Boot/zte_f7005mv3
   NAME:=ZTE ZXHN F7005MV3 (ZX279133)
   UBOOT_CONFIG:=zte_f7005mv3
   UBOOT_SHORT_SLUG:=f7005mv3
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7005mv3 ZX279133 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7005mv3
   BUILD_DEVICES:=zte_f7005mv3
 endef
 define U-Boot/zte_f7005mv3_probe
@@ -84,7 +132,7 @@ define U-Boot/zte_f7005mv3_probe
   UBOOT_CONFIG:=zte_f7005mv3_probe
   UBOOT_SHORT_SLUG:=f7005mv3-probe-ro
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7005mv3 PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7005mv3-probe
   BUILD_DEVICES:=zte_f7005mv3
 endef
 define U-Boot/zte_f7005tv3
@@ -92,7 +140,7 @@ define U-Boot/zte_f7005tv3
   UBOOT_CONFIG:=zte_f7005tv3
   UBOOT_SHORT_SLUG:=f7005tv3
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7005tv3 ZX279133 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7005tv3
   BUILD_DEVICES:=zte_f7005tv3
 endef
 define U-Boot/zte_f7005tv3_probe
@@ -100,7 +148,7 @@ define U-Boot/zte_f7005tv3_probe
   UBOOT_CONFIG:=zte_f7005tv3_probe
   UBOOT_SHORT_SLUG:=f7005tv3-probe-ro
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7005tv3 PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7005tv3-probe
   BUILD_DEVICES:=zte_f7005tv3
 endef
 define U-Boot/zte_f7015mv3
@@ -108,7 +156,7 @@ define U-Boot/zte_f7015mv3
   UBOOT_CONFIG:=zte_f7015mv3
   UBOOT_SHORT_SLUG:=f7015mv3
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7015mv3 ZX279133 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7015mv3
   BUILD_DEVICES:=zte_f7015mv3
 endef
 define U-Boot/zte_f7015mv3_probe
@@ -116,7 +164,7 @@ define U-Boot/zte_f7015mv3_probe
   UBOOT_CONFIG:=zte_f7015mv3_probe
   UBOOT_SHORT_SLUG:=f7015mv3-probe-ro
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7015mv3 PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7015mv3-probe
   BUILD_DEVICES:=zte_f7015mv3
 endef
 define U-Boot/zte_f7015tv3
@@ -124,7 +172,7 @@ define U-Boot/zte_f7015tv3
   UBOOT_CONFIG:=zte_f7015tv3
   UBOOT_SHORT_SLUG:=f7015tv3
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7015tv3 ZX279133 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7015tv3
   BUILD_DEVICES:=zte_f7015tv3
 endef
 define U-Boot/zte_f7015tv3_probe
@@ -132,7 +180,7 @@ define U-Boot/zte_f7015tv3_probe
   UBOOT_CONFIG:=zte_f7015tv3_probe
   UBOOT_SHORT_SLUG:=f7015tv3-probe-ro
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7015tv3 PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7015tv3-probe
   BUILD_DEVICES:=zte_f7015tv3
 endef
 define U-Boot/zte_f7015uv3b
@@ -140,7 +188,7 @@ define U-Boot/zte_f7015uv3b
   UBOOT_CONFIG:=zte_f7015uv3b
   UBOOT_SHORT_SLUG:=f7015uv3b
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7015uv3b ZX279133 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7015uv3b
   BUILD_DEVICES:=zte_f7015uv3b
 endef
 define U-Boot/zte_f7015uv3b_probe
@@ -148,7 +196,7 @@ define U-Boot/zte_f7015uv3b_probe
   UBOOT_CONFIG:=zte_f7015uv3b_probe
   UBOOT_SHORT_SLUG:=f7015uv3b-probe-ro
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7015uv3b PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7015uv3b-probe
   BUILD_DEVICES:=zte_f7015uv3b
 endef
 define U-Boot/zte_f7615mv3
@@ -156,7 +204,7 @@ define U-Boot/zte_f7615mv3
   UBOOT_CONFIG:=zte_f7615mv3
   UBOOT_SHORT_SLUG:=f7615mv3
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7615mv3 ZX279133 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615mv3
   BUILD_DEVICES:=zte_f7615mv3
 endef
 define U-Boot/zte_f7615mv3_probe
@@ -164,7 +212,7 @@ define U-Boot/zte_f7615mv3_probe
   UBOOT_CONFIG:=zte_f7615mv3_probe
   UBOOT_SHORT_SLUG:=f7615mv3-probe-ro
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7615mv3 PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615mv3-probe
   BUILD_DEVICES:=zte_f7615mv3
 endef
 define U-Boot/zte_f7615mv30
@@ -172,7 +220,7 @@ define U-Boot/zte_f7615mv30
   UBOOT_CONFIG:=zte_f7615mv30
   UBOOT_SHORT_SLUG:=f7615mv30
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7615mv30 ZX279133 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615mv30
   BUILD_DEVICES:=zte_f7615mv30
 endef
 define U-Boot/zte_f7615mv30_probe
@@ -180,7 +228,7 @@ define U-Boot/zte_f7615mv30_probe
   UBOOT_CONFIG:=zte_f7615mv30_probe
   UBOOT_SHORT_SLUG:=f7615mv30-probe-ro
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7615mv30 PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615mv30-probe
   BUILD_DEVICES:=zte_f7615mv30
 endef
 define U-Boot/zte_f7615uv3b
@@ -188,7 +236,7 @@ define U-Boot/zte_f7615uv3b
   UBOOT_CONFIG:=zte_f7615uv3b
   UBOOT_SHORT_SLUG:=f7615uv3b
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7615uv3b ZX279133 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615uv3b
   BUILD_DEVICES:=zte_f7615uv3b
 endef
 define U-Boot/zte_f7615uv3b_probe
@@ -196,40 +244,264 @@ define U-Boot/zte_f7615uv3b_probe
   UBOOT_CONFIG:=zte_f7615uv3b_probe
   UBOOT_SHORT_SLUG:=f7615uv3b-probe-ro
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=f7615uv3b PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615uv3b-probe
   BUILD_DEVICES:=zte_f7615uv3b
 endef
+define U-Boot/zte_sg350h
+  NAME:=STAR SG350H (ZX279133)
+  UBOOT_CONFIG:=zte_sg350h
+  UBOOT_SHORT_SLUG:=sg350h
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sg350h
+  BUILD_DEVICES:=star_sg350h
+endef
+define U-Boot/zte_sg350h_probe
+  NAME:=STAR SG350H (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_sg350h_probe
+  UBOOT_SHORT_SLUG:=sg350h-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sg350h-probe
+  BUILD_DEVICES:=star_sg350h
+endef
+define U-Boot/zte_sg651h
+  NAME:=STAR SG651H (ZX279133)
+  UBOOT_CONFIG:=zte_sg651h
+  UBOOT_SHORT_SLUG:=sg651h
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sg651h
+  BUILD_DEVICES:=star_sg651h
+endef
+define U-Boot/zte_sg651h_probe
+  NAME:=STAR SG651H (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_sg651h_probe
+  UBOOT_SHORT_SLUG:=sg651h-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sg651h-probe
+  BUILD_DEVICES:=star_sg651h
+endef
+define U-Boot/zte_sg659hz
+  NAME:=STAR-NET SG659HZ (ZX279133)
+  UBOOT_CONFIG:=zte_sg659hz
+  UBOOT_SHORT_SLUG:=sg659hz
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sg659hz
+  BUILD_DEVICES:=star_sg659hz
+endef
+define U-Boot/zte_sg659hz_probe
+  NAME:=STAR-NET SG659HZ (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_sg659hz_probe
+  UBOOT_SHORT_SLUG:=sg659hz-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sg659hz-probe
+  BUILD_DEVICES:=star_sg659hz
+endef
+define U-Boot/zte_fxm6000
+  NAME:=CMCC FXM6000 (ZX279133)
+  UBOOT_CONFIG:=zte_fxm6000
+  UBOOT_SHORT_SLUG:=fxm6000
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-fxm6000
+  BUILD_DEVICES:=cmcc_fxm6000
+endef
+define U-Boot/zte_fxm6000_probe
+  NAME:=CMCC FXM6000 (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_fxm6000_probe
+  UBOOT_SHORT_SLUG:=fxm6000-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-fxm6000-probe
+  BUILD_DEVICES:=cmcc_fxm6000
+endef
+define U-Boot/zte_dcmg150
+  NAME:=CMDC DCMG150 (ZX279133)
+  UBOOT_CONFIG:=zte_dcmg150
+  UBOOT_SHORT_SLUG:=dcmg150
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-dcmg150
+  BUILD_DEVICES:=cmdc_dcmg150
+endef
+define U-Boot/zte_dcmg150_probe
+  NAME:=CMDC DCMG150 (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_dcmg150_probe
+  UBOOT_SHORT_SLUG:=dcmg150-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-dcmg150-probe
+  BUILD_DEVICES:=cmdc_dcmg150
+endef
+define U-Boot/zte_hx5_9salite
+  NAME:=CMDC HX5-9saLite (ZX279133)
+  UBOOT_CONFIG:=zte_hx5_9salite
+  UBOOT_SHORT_SLUG:=hx5_9salite
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-hx5_9salite
+  BUILD_DEVICES:=cmdc_hx5-9salite
+endef
+define U-Boot/zte_hx5_9salite_probe
+  NAME:=CMDC HX5-9saLite (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_hx5_9salite_probe
+  UBOOT_SHORT_SLUG:=hx5_9salite-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-hx5_9salite-probe
+  BUILD_DEVICES:=cmdc_hx5-9salite
+endef
+define U-Boot/zte_d849n_cu
+  NAME:=Skyworth SK-D849N CU (ZX279133)
+  UBOOT_CONFIG:=zte_d849n_cu
+  UBOOT_SHORT_SLUG:=d849n_cu
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-d849n_cu
+  BUILD_DEVICES:=skyworth_sk-d849n-cu
+endef
+define U-Boot/zte_d849n_cu_probe
+  NAME:=Skyworth SK-D849N CU (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_d849n_cu_probe
+  UBOOT_SHORT_SLUG:=d849n_cu-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-d849n_cu-probe
+  BUILD_DEVICES:=skyworth_sk-d849n-cu
+endef
+define U-Boot/zte_sk_d840l
+  NAME:=Skyworth SK-D840L (ZX279133)
+  UBOOT_CONFIG:=zte_sk_d840l
+  UBOOT_SHORT_SLUG:=sk_d840l
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sk_d840l
+  BUILD_DEVICES:=skyworth_sk-d840l
+endef
+define U-Boot/zte_sk_d840l_probe
+  NAME:=Skyworth SK-D840L (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_sk_d840l_probe
+  UBOOT_SHORT_SLUG:=sk_d840l-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sk_d840l-probe
+  BUILD_DEVICES:=skyworth_sk-d840l
+endef
+define U-Boot/zte_sk_d840n
+  NAME:=Skyworth SK-D840N (ZX279133)
+  UBOOT_CONFIG:=zte_sk_d840n
+  UBOOT_SHORT_SLUG:=sk_d840n
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sk_d840n
+  BUILD_DEVICES:=skyworth_sk-d840n
+endef
+define U-Boot/zte_sk_d840n_probe
+  NAME:=Skyworth SK-D840N (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_sk_d840n_probe
+  UBOOT_SHORT_SLUG:=sk_d840n-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sk_d840n-probe
+  BUILD_DEVICES:=skyworth_sk-d840n
+endef
+define U-Boot/zte_sk_d841n
+  NAME:=Skyworth SK-D841N (ZX279133)
+  UBOOT_CONFIG:=zte_sk_d841n
+  UBOOT_SHORT_SLUG:=sk_d841n
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sk_d841n
+  BUILD_DEVICES:=skyworth_sk-d841n
+endef
+define U-Boot/zte_sk_d841n_probe
+  NAME:=Skyworth SK-D841N (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_sk_d841n_probe
+  UBOOT_SHORT_SLUG:=sk_d841n-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sk_d841n-probe
+  BUILD_DEVICES:=skyworth_sk-d841n
+endef
+define U-Boot/zte_sk_d847n
+  NAME:=Skyworth SK-D847N (ZX279133)
+  UBOOT_CONFIG:=zte_sk_d847n
+  UBOOT_SHORT_SLUG:=sk_d847n
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sk_d847n
+  BUILD_DEVICES:=skyworth_sk-d847n
+endef
+define U-Boot/zte_sk_d847n_probe
+  NAME:=Skyworth SK-D847N (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_sk_d847n_probe
+  UBOOT_SHORT_SLUG:=sk_d847n-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-sk_d847n-probe
+  BUILD_DEVICES:=skyworth_sk-d847n
+endef
 define U-Boot/zte_g7615
-  NAME:=ZTE ZXHN G7615 V1 / HX5-FM1Pro (ZX279132)
+  NAME:=ZTE ZXHN G7615 (ZX279132)
   UBOOT_CONFIG:=zte_g7615
   UBOOT_SHORT_SLUG:=g7615
   UBOOT_SOC:=zx279132
-  UBOOT_MKIMAGE_NAME:=g7615 ZX279132 zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7615
   BUILD_DEVICES:=zte_g7615
 endef
 define U-Boot/zte_g7615_probe
-  NAME:=ZTE ZXHN G7615 V1 / HX5-FM1Pro (ZX279132) [Per-Board PROBE-RO]
+  NAME:=ZTE ZXHN G7615 (ZX279132) [Per-Board PROBE-RO]
   UBOOT_CONFIG:=zte_g7615_probe
   UBOOT_SHORT_SLUG:=g7615-probe-ro
   UBOOT_SOC:=zx279132
-  UBOOT_MKIMAGE_NAME:=g7615 PROBE-RO zwrt
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7615-probe
   BUILD_DEVICES:=zte_g7615
 endef
+define U-Boot/zte_g7615a
+  NAME:=ZTE ZXHN G7615A (ZX279132)
+  UBOOT_CONFIG:=zte_g7615a
+  UBOOT_SHORT_SLUG:=g7615a
+  UBOOT_SOC:=zx279132
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7615a
+  BUILD_DEVICES:=zte_g7615a
+endef
+define U-Boot/zte_g7615a_probe
+  NAME:=ZTE ZXHN G7615A (ZX279132) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_g7615a_probe
+  UBOOT_SHORT_SLUG:=g7615a-probe-ro
+  UBOOT_SOC:=zx279132
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7615a-probe
+  BUILD_DEVICES:=zte_g7615a
+endef
+define U-Boot/zte_cmdc_hx5_fm1pro
+  NAME:=CMDC HX5-FM1Pro (ZX279132)
+  UBOOT_CONFIG:=zte_cmdc_hx5_fm1pro
+  UBOOT_SHORT_SLUG:=cmdc_hx5_fm1pro
+  UBOOT_SOC:=zx279132
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-cmdc_hx5_fm1pro
+  BUILD_DEVICES:=cmdc_hx5-fm1pro
+endef
+define U-Boot/zte_cmdc_hx5_fm1pro_probe
+  NAME:=CMDC HX5-FM1Pro (ZX279132) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_cmdc_hx5_fm1pro_probe
+  UBOOT_SHORT_SLUG:=cmdc_hx5_fm1pro-probe-ro
+  UBOOT_SOC:=zx279132
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-cmdc_hx5_fm1pro-probe
+  BUILD_DEVICES:=cmdc_hx5-fm1pro
+endef
+define U-Boot/zte_zte_hx5_fm1pro
+  NAME:=ZTE ZXHN HX5-FM1Pro (ZX279132)
+  UBOOT_CONFIG:=zte_zte_hx5_fm1pro
+  UBOOT_SHORT_SLUG:=zte_hx5_fm1pro
+  UBOOT_SOC:=zx279132
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-zte_hx5_fm1pro
+  BUILD_DEVICES:=zte_hx5_fm1pro
+endef
+define U-Boot/zte_zte_hx5_fm1pro_probe
+  NAME:=ZTE ZXHN HX5-FM1Pro (ZX279132) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_zte_hx5_fm1pro_probe
+  UBOOT_SHORT_SLUG:=zte_hx5_fm1pro-probe-ro
+  UBOOT_SOC:=zx279132
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-zte_hx5_fm1pro-probe
+  BUILD_DEVICES:=zte_hx5_fm1pro
+endef
 define U-Boot/zte_zx279133_probe
-  NAME:=ZTE ZX279133 Generic Unknown-PCB Read-Only Adaptation Probe
+  NAME:=ZTE ZX279133 Hardware Adaptation Probe (Read-Only)
   UBOOT_CONFIG:=zte_zx279133_probe
   UBOOT_SHORT_SLUG:=zx279133-probe
   UBOOT_SOC:=zx279133
-  UBOOT_MKIMAGE_NAME:=zx279133 PROBE-RO zwrt
-  DEFAULT:=y if UBOOT_ZTE_BUILD_PROBE_IMAGES
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-zx279133_probe
+  DEFAULT:=y if TARGET_zte
 endef
 define U-Boot/zte_zx279132_probe
-  NAME:=ZTE ZX279132 Generic Unknown-PCB Read-Only Adaptation Probe
+  NAME:=ZTE ZX279132 Hardware Adaptation Probe (Read-Only)
   UBOOT_CONFIG:=zte_zx279132_probe
   UBOOT_SHORT_SLUG:=zx279132-probe
   UBOOT_SOC:=zx279132
-  UBOOT_MKIMAGE_NAME:=zx279132 PROBE-RO zwrt
-  DEFAULT:=y if UBOOT_ZTE_BUILD_PROBE_IMAGES
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-zx279132_probe
+  DEFAULT:=y if TARGET_zte
 endef
 
 UBOOT_TARGETS := \
@@ -239,6 +511,12 @@ UBOOT_TARGETS := \
 	zte_g7615v2_probe \
 	zte_g7715v5 \
 	zte_g7715v5_probe \
+	zte_g7606v6 \
+	zte_g7606v6_probe \
+	zte_g7611v2 \
+	zte_g7611v2_probe \
+	zte_g100s_17n3 \
+	zte_g100s_17n3_probe \
 	zte_f7005mv3 \
 	zte_f7005mv3_probe \
 	zte_f7005tv3 \
@@ -255,8 +533,36 @@ UBOOT_TARGETS := \
 	zte_f7615mv30_probe \
 	zte_f7615uv3b \
 	zte_f7615uv3b_probe \
+	zte_sg350h \
+	zte_sg350h_probe \
+	zte_sg651h \
+	zte_sg651h_probe \
+	zte_sg659hz \
+	zte_sg659hz_probe \
+	zte_fxm6000 \
+	zte_fxm6000_probe \
+	zte_dcmg150 \
+	zte_dcmg150_probe \
+	zte_hx5_9salite \
+	zte_hx5_9salite_probe \
+	zte_d849n_cu \
+	zte_d849n_cu_probe \
+	zte_sk_d840l \
+	zte_sk_d840l_probe \
+	zte_sk_d840n \
+	zte_sk_d840n_probe \
+	zte_sk_d841n \
+	zte_sk_d841n_probe \
+	zte_sk_d847n \
+	zte_sk_d847n_probe \
 	zte_g7615 \
 	zte_g7615_probe \
+	zte_g7615a \
+	zte_g7615a_probe \
+	zte_cmdc_hx5_fm1pro \
+	zte_cmdc_hx5_fm1pro_probe \
+	zte_zte_hx5_fm1pro \
+	zte_zte_hx5_fm1pro_probe \
 	zte_zx279133_probe \
 	zte_zx279132_probe
 

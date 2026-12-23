@@ -78,6 +78,14 @@ u32 zx_board_stock_lsp1_14(void)
 	return (base & ~0x0003fa1fU) | 0x0000081bU;
 }
 
+u32 zx_board_stock_pinctrl_mux(unsigned int idx)
+{
+	if (idx >= 6U)
+		return 0U;
+	return g_pre_snap.valid ? g_pre_snap.pinctrl_mux[idx] :
+	       readl((void __iomem *)(ZX_PINCTRL_BASE + idx * 4UL));
+}
+
 noinline void zx_board_restore_pre_linux_clocks(void)
 {
 	u32 lsp1_14;
@@ -85,15 +93,17 @@ noinline void zx_board_restore_pre_linux_clocks(void)
 
 	if (!g_pre_snap.valid)
 		return;
+#if !BOARD_IS_ZX279131
 	writel(g_pre_snap.idm_cci_0, (void __iomem *)(ZX_IDM_CCI_BASE + 0x00));
 	writel(g_pre_snap.idm_cci_4, (void __iomem *)(ZX_IDM_CCI_BASE + 0x04));
+#endif
 	for (i = 0; i < 6U; i++)
 		writel(g_pre_snap.pinctrl_mux[i], (void __iomem *)(ZX_PINCTRL_BASE + i * 4UL));
 #if !BOARD_IS_GENERIC_PROBE && (BOARD_PHY_RST_GPIO >= 0)
 	(void)zx_pinctrl_mux_gpio((unsigned int)BOARD_PHY_RST_GPIO);
 #endif
 	(void)lsp1_14;
-#if !BOARD_IS_ZX279132
+#if !BOARD_IS_ZX279132 && !BOARD_IS_ZX279131
 	writel(g_pre_snap.top_0c, (void __iomem *)(ZX_TOPCRM_BASE + 0x0c));
 	writel((readl((void __iomem *)(ZX_UNI_SERDES_BASE + 0x54)) & 1U) ? (g_pre_snap.top_70 | 0x30U) : g_pre_snap.top_70,
 	       (void __iomem *)ZX_UNI_SERDES_RST_REG);
@@ -253,6 +263,10 @@ static void zx_pinctrl_ensure_table(void)
 			shift += mr->count * mr->width;
 		}
 	}
+#if BOARD_IS_ZX279131
+	/* T60G/ZX279131: stock leaves pin 0 (GPIO 1) mux=7 for GPIO; ZX279133 table value 3 breaks reset key (DI stuck low). */
+	g_pin_tbl[0].gpio_mux = 7U;
+#endif
 	g_pin_tbl_ready = true;
 }
 
@@ -292,6 +306,22 @@ int zx_pinctrl_mux_gpio(unsigned int gpio)
 		return -EINVAL;
 	zx_pinctrl_ensure_table();
 	return zx_pinctrl_set_pin_mux((unsigned int)pin, g_pin_tbl[pin].gpio_mux, false);
+}
+
+int zx_board_pre_snap_pin_mux(unsigned int pin)
+{
+	const struct zx_pin_desc *d;
+	u32 mask, v;
+
+	zx_pinctrl_ensure_table();
+	if (!g_pre_snap.valid || pin >= ZX_SOC_NUM_PINS)
+		return -EINVAL;
+	d = &g_pin_tbl[pin];
+	if (!d->width || (d->offset >> 2) >= ARRAY_SIZE(g_pre_snap.pinctrl_mux))
+		return -EINVAL;
+	mask = ((1U << d->width) - 1U) << d->shift;
+	v = g_pre_snap.pinctrl_mux[d->offset >> 2];
+	return (int)((v & mask) >> d->shift);
 }
 
 void zx_pinctrl_mux_mdio0(void)
@@ -360,8 +390,10 @@ static void zwrt_capture_pre_snap(void)
 	g_pre_snap.top_44  = readl((void __iomem *)(ZX_TOPCRM_BASE + 0x44));
 	g_pre_snap.top_48  = readl((void __iomem *)(ZX_TOPCRM_BASE + 0x48));
 	g_pre_snap.top_70  = readl((void __iomem *)ZX_UNI_SERDES_RST_REG);
+#if !BOARD_IS_ZX279131
 	g_pre_snap.idm_cci_0 = readl((void __iomem *)(ZX_IDM_CCI_BASE + 0x00));
 	g_pre_snap.idm_cci_4 = readl((void __iomem *)(ZX_IDM_CCI_BASE + 0x04));
+#endif
 	g_pre_snap.gpio0_strapped_low = ((g_pre_snap.gpio_di[0] & 0x1U) == 0U);
 	g_pre_snap.valid = true;
 }
@@ -638,7 +670,7 @@ static bool zwrt_is_button_key_name(const char *s)
 
 static inline bool zwrt_gpio0_key_blocked(void)
 {
-#if BOARD_LED_IS_SR || (BOARD_RESET_KEY_GPIO != 0)
+#if BOARD_LED_IS_SR || BOARD_IS_GENERIC_PROBE || (BOARD_RESET_KEY_GPIO > 0)
 	return g_pre_snap.gpio0_strapped_low;
 #else
 	return false;
@@ -702,6 +734,22 @@ static void zwrt_discover_stock_fdt(void)
 			if (zwrt_check_fdt_cand(addr)) {
 				g_stock_fdt = (const void *)addr;
 				break;
+			}
+		}
+		if (!g_stock_fdt && current_el() == 3) {
+			for (addr = BOARD_SECMON_START; addr + 0x1000UL <= 0xa0000000UL; addr += 4UL) {
+				if (zwrt_check_fdt_cand(addr)) {
+					g_stock_fdt = (const void *)addr;
+					break;
+				}
+			}
+		}
+		if (!g_stock_fdt) {
+			for (addr = 0x9c000000UL; addr + 0x1000UL <= 0x9e000000UL; addr += 4UL) {
+				if (zwrt_check_fdt_cand(addr)) {
+					g_stock_fdt = (const void *)addr;
+					break;
+				}
 			}
 		}
 	}
@@ -873,15 +921,10 @@ int board_init(void)
 {
 	zwrt_capture_pre_snap();
 #if BOARD_IS_GENERIC_PROBE
-	/* Generic unknown-PCB probe: zero blind GPIO output driving */
-#if BOARD_EXT_PHY_MDIO_BUS == 1U
-	/* External PHY is on MDIO1; keep MDIO0 internal-only so floating p2-10/p2-11
-	 * pads cannot corrupt on-chip GEPHYs 0x0b..0x0d (matches zx279133-star-sg350h.dts).
+	/* Generic unknown-PCB probe: zero blind GPIO/MDIO pinmux driving — preserve
+	 * stock Stage-2 pinmux so MDIO1/pure-1G boards keep internal MDIO0 GEPHYs
+	 * healthy and MDIO0 boards keep p2-0/p2-1 GPIO LEDs/buttons untouched.
 	 */
-	zx_pinctrl_mux_mdio1();
-#else
-	zx_pinctrl_mux_mdio0();
-#endif
 #else
 	/* Production & Per-Board PROBE-RO: apply DTS pad-cfg, release PHY_RST & init LEDs */
 	zx_board_apply_pinctrl_and_phy_release();
@@ -924,17 +967,31 @@ int board_late_init(void)
 	(void)zwrt_psci_is_ready();
 	zx_eth_leds_init();
 
+#if defined(BOARD_FAILSAFE_IP) && defined(BOARD_FAILSAFE_SERVER_IP)
+	snprintf(ip_buf, sizeof(ip_buf), "%s", BOARD_FAILSAFE_IP);
+	snprintf(srv_buf, sizeof(srv_buf), "%s", BOARD_FAILSAFE_SERVER_IP);
+	(void)oct3;
+#else
 	if (g_ip_cfg.ip[0] == 192 && g_ip_cfg.ip[1] == 168 &&
 	    g_ip_cfg.ip[2] <= 254 && g_ip_cfg.ip[3] == 1)
 		oct3 = g_ip_cfg.ip[2];
 	snprintf(ip_buf, sizeof(ip_buf), "192.168.%u.1", oct3);
 	snprintf(srv_buf, sizeof(srv_buf), "192.168.%u.100", oct3);
+#endif
 	zwrt_sync_net_ip_vars(ip_buf, srv_buf);
 
 	if (!env_get("dnsd_domain"))
 		env_set("dnsd_domain", "failsafe.lan");
 
 #if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
+#if BOARD_IS_ZX279131
+	/* Stage-1 T60G bring-up: MDIO/link probe is live, PP/SW packet DMA is not
+	 * ported yet, so keep the serial CLI instead of starting a dead httpd. */
+	printf("PROBE-RO [T60G stage-1]: 100%% Flash-Write-Locked | serial CLI only (PP/SW TX/RX not yet ported)\n");
+	zwbm_set_reason("probe_ro_serial_cli");
+	env_set("bootdelay", "-2");
+	env_set("bootcmd", NULL);
+#else
 #if BOARD_IS_GENERIC_PROBE
 	printf("PROBE-RO [generic-unknown-pcb]: 100%% Flash-Write-Locked | AUTO-START: HTTP+DHCP+Telnet+DNS (:80/:67/:23/:53)\n");
 #else
@@ -950,6 +1007,7 @@ int board_late_init(void)
 	}
 	env_set("bootdelay", "-2");
 	env_set("bootcmd", "httpd");
+#endif
 #else
 	if (g_boot_mode == 1) {
 		char rbuf[32];
@@ -1485,19 +1543,19 @@ static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 		{ 0x1e, 0x7589 }, { 0x1e, 0x75b5 }, { 0x1e, 0x75f3 },
 		{ 0x1f, 0xa400 }, { 0x1f, 0xa402 }, { 0x1f, 0xa430 }, { 0x1f, 0xa434 },
 	};
-	static const struct { u8 mmd; u16 reg; } xpcs_regs[] = {
+	static const struct { u8 mmd; u16 reg; } xpcs_regs[] __maybe_unused = {
 		{ 3, 0x0000 }, { 3, 0x0001 }, { 3, 0x0007 }, { 3, 0x8005 }, { 3, 0x8010 },
 		{ 0x1f, 0x0000 }, { 0x1f, 0x0001 }, { 0x1f, 0x8000 }, { 0x1f, 0x8001 },
 	};
 	static const u16 pad1_offs[] = { 0x50, 0x54, 0x58, 0x5c, 0x60, 0x64, 0x68, 0x6c };
 	static const u16 pad2_offs[] = { 0x70, 0x74, 0x78, 0x7c, 0x80, 0x84, 0x88 };
 #if BOARD_IS_ZX279132
-	static const u16 sd32_offs[] = { 0x200, 0x204, 0x224, 0x228, 0x254, 0x258, 0x26c, 0x294, 0x400 };
+	static const u16 sd32_offs[] __maybe_unused = { 0x200, 0x204, 0x224, 0x228, 0x254, 0x258, 0x26c, 0x294, 0x400 };
 #else
-	static const u16 sd33_offs[] = { 0x54, 0xc0, 0xc4, 0xcc, 0xd0, 0xd4, 0xe4, 0xec, 0xf0, 0xfc };
+	static const u16 sd33_offs[] __maybe_unused = { 0x54, 0xc0, 0xc4, 0xcc, 0xd0, 0xd4, 0xe4, 0xec, 0xf0, 0xfc };
 #endif
-	static const u16 nppt_offs[] = { 0x00, 0x10, 0x50, 0x80, 0x84, 0x19c, 0x1000, 0x2438, 0x4000, 0xc000, 0xc004, 0xc008 };
-	static const u16 idm_offs[]  = { 0x00, 0x04, 0x08, 0x6c, 0x74, 0x84, 0xa0, 0xac, 0x5c0 };
+	static const u16 nppt_offs[] __maybe_unused = { 0x00, 0x10, 0x50, 0x80, 0x84, 0x19c, 0x1000, 0x2438, 0x4000, 0xc000, 0xc004, 0xc008 };
+	static const u16 idm_offs[]  __maybe_unused = { 0x00, 0x04, 0x08, 0x6c, 0x74, 0x84, 0xa0, 0xac, 0x5c0 };
 #endif
 	const char *sub = (argc >= 2) ? argv[1] : "";
 	bool do_keys = !strcmp(sub, "keys") || !strcmp(sub, "all");
@@ -1535,6 +1593,20 @@ static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 		   (unsigned long long)g_orig_vbar_el2,
 		   zwrt_psci_is_ready() ? 1U : 0U, zwrt_psci_mode_name());
 #if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
+#if BOARD_IS_ZX279131
+	/* T60G/ZX279131: PON route register 0x17000080 can hang the bus when the
+	 * XPON domain is unclocked after cold reset; skip it on this SoC.
+	 */
+	probe_line(&ctx, "CRM|top38=0x%08x top44=0x%08x top48=0x%08x top70=0x%08x lsp0_2c=0x%08x lsp0_30=0x%08x lsp0_3c=0x%08x lsp1_14=0x%08x route80=SKIP",
+		   readl((void __iomem *)(ZX_TOPCRM_BASE + 0x38)),
+		   readl((void __iomem *)(ZX_TOPCRM_BASE + 0x44)),
+		   readl((void __iomem *)(ZX_TOPCRM_BASE + 0x48)),
+		   readl((void __iomem *)ZX_UNI_SERDES_RST_REG),
+		   readl((void __iomem *)(ZX_LSP0_CRM_BASE + 0x2c)),
+		   readl((void __iomem *)(ZX_LSP0_CRM_BASE + 0x30)),
+		   readl((void __iomem *)(ZX_LSP0_CRM_BASE + 0x3c)),
+		   readl((void __iomem *)(ZX_LSP1_CRM_BASE + 0x14)));
+#else
 	probe_line(&ctx, "CRM|top38=0x%08x top44=0x%08x top48=0x%08x top70=0x%08x lsp0_2c=0x%08x lsp0_30=0x%08x lsp0_3c=0x%08x lsp1_14=0x%08x route80=0x%08x",
 		   readl((void __iomem *)(ZX_TOPCRM_BASE + 0x38)),
 		   readl((void __iomem *)(ZX_TOPCRM_BASE + 0x44)),
@@ -1545,6 +1617,7 @@ static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 		   readl((void __iomem *)(ZX_LSP0_CRM_BASE + 0x3c)),
 		   readl((void __iomem *)(ZX_LSP1_CRM_BASE + 0x14)),
 		   readl((void __iomem *)ZX_PON_ROUTE_REG));
+#endif
 
 	{
 		char gp_pre[160], gp_live[180], pm[180];
@@ -1615,8 +1688,13 @@ static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 		int c22_1  = zx_mdio_c22_diag_read((u8)i, 1);
 		int c22_2  = zx_mdio_c22_diag_read((u8)i, 2);
 		int c22_3  = zx_mdio_c22_diag_read((u8)i, 3);
+#if BOARD_IS_ZX279131
+		/* First scan already covered C45; skip duplicate C45 pass on T60G. */
+		int c45_12 = -1, c45_13 = -1;
+#else
 		int c45_12 = zx_mdio_c45_read((u8)i, 1, 2);
 		int c45_13 = zx_mdio_c45_read((u8)i, 1, 3);
+#endif
 		if (c22_2 >= 0 && c22_3 >= 0 &&
 		    !((c22_2 == 0xffff && c22_3 == 0xffff) || (c22_2 == 0 && c22_3 == 0))) {
 			probe_line(&ctx, "MDIO_C22|addr=0x%02x id=0x%08x r0=0x%04x r1=0x%04x r10=0x%04x r26=0x%04x",
@@ -1640,6 +1718,15 @@ static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 		}
 	}
 
+#if BOARD_IS_ZX279131
+	/* T60G/ZX279131: PP/SW/XPCS blocks can hang the bus when unclocked on a
+	 * cold boot. Their register windows were already captured once on the
+	 * warm-boot probe run; skip the raw MMIO reads here so the probe finishes.
+	 */
+	probe_line(&ctx, "PP131|SKIP cold-boot unsafe MMIO read");
+	probe_line(&ctx, "SW131|SKIP cold-boot unsafe MMIO read");
+	probe_line(&ctx, "XPCS|xmac=%u SKIP cold-boot unsafe MMIO read", BOARD_PRIMARY_XMAC);
+#else
 #if BOARD_IS_ZX279132
 	probe_mmio_list(&ctx, "SERDES132", ZX_UNI_SERDES_BASE, sd32_offs, ARRAY_SIZE(sd32_offs));
 #else
@@ -1657,6 +1744,7 @@ static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 	}
 	probe_mmio_list(&ctx, "NPPT", ZX_NPPT_BASE, nppt_offs, ARRAY_SIZE(nppt_offs));
 	probe_mmio_list(&ctx, "IDM", ZX_IDM_BASE, idm_offs, ARRAY_SIZE(idm_offs));
+#endif
 
 	if (strcmp(sub, "quick")) {
 		u32 psci_hits = zwrt_scan_psci_candidates(true, probe_psci_cand_emit, &ctx);

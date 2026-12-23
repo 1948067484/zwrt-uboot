@@ -38,11 +38,16 @@ LED_ROLE_ENUM = [
 ]
 
 USER_PART_LABELS = {"kernel", "ubi", "rootfs", "rootfs_data"}
+CONCAT_UBI_LABELS = {"ubiconcat0", "ubiconcat1", "ubiconcat2", "ubi-part0", "ubi-part1"}
 
 BOARD_ORDER = [
+    # Hardware-verified & primary ZTE 3m ZX279133 boards
     "g7615av5",
     "g7615v2",
     "g7715v5",
+    "g7606v6",
+    "g7611v2",
+    "g100s_17n3",
     "f7005mv3",
     "f7005tv3",
     "f7015mv3",
@@ -51,7 +56,25 @@ BOARD_ORDER = [
     "f7615mv3",
     "f7615mv30",
     "f7615uv3b",
+    # Star-net 2m ZX279133 boards
+    "sg350h",
+    "sg651h",
+    "sg659hz",
+    # CMCC / CMDC 2m ZX279133 boards
+    "fxm6000",
+    "dcmg150",
+    "hx5_9salite",
+    # Skyworth 2m ZX279133 boards
+    "d849n_cu",
+    "sk_d840l",
+    "sk_d840n",
+    "sk_d841n",
+    "sk_d847n",
+    # ZX279132 3m boards
     "g7615",
+    "g7615a",
+    "cmdc_hx5_fm1pro",
+    "zte_hx5_fm1pro",
 ]
 
 
@@ -134,8 +157,13 @@ def resolve_gpio(phs, raw: bytes):
         return None
     reg_raw = gnode["props"]["reg"]
     reg_lo = struct.unpack(">4I", reg_raw[:16])[1] if len(reg_raw) >= 16 else struct.unpack(">I", reg_raw[:4])[0]
+    if not (0x10d10000 <= reg_lo < 0x10d11000) or line >= 16:
+        return None
     bank = (reg_lo - 0x10d10000) >> 6
-    return int(bank * 16 + line), bool(flg & 1)
+    gpio_num = int(bank * 16 + line)
+    if not (0 <= gpio_num < 128):
+        return None
+    return gpio_num, bool(flg & 1)
 
 
 def classify_led_role(token: str) -> int:
@@ -181,17 +209,37 @@ def classify_key_name(node_name: str, knode) -> str:
     return lbl or node_name
 
 
-def parse_one_board(dts_path: str, include_dirs: list) -> dict:
+def is_node_okay(node, default_ok: bool = True) -> bool:
+    if not node:
+        return False
+    st = node["props"].get("status")
+    if st is None:
+        return default_ok
+    return st.rstrip(b"\x00") == b"okay"
+
+
+def parse_one_board(dts_path: str, include_dirs: list, colliding_models: set, overrides_dir: str):
     fn = os.path.basename(dts_path)
-    m = re.match(r"^(zx27913[23])-zte-([a-z0-9]+)\.dts$", fn)
+    m = re.match(r"^(zx27913[23])-([a-z0-9]+)-([a-z0-9-]+)\.dts$", fn)
     if not m:
-        raise ValueError(f"Unexpected ZWRT DTS filename: {fn}")
-    soc_tag, slug = m.group(1), m.group(2)
+        return None
+    soc_tag, vendor, raw_model = m.group(1), m.group(2), m.group(3)
+    if vendor == "sr1010":
+        return None
+    model_slug = raw_model.replace("-", "_")
+    slug = f"{vendor}_{model_slug}" if model_slug in colliding_models else model_slug
     is_132 = 1 if soc_tag == "zx279132" else 0
 
-    cpp_cmd = ["cpp", "-nostdinc"]
+    ovr = {}
+    if overrides_dir:
+        ovr_p = os.path.join(overrides_dir, f"{slug}.json")
+        if os.path.isfile(ovr_p):
+            ovr = json.loads(open(ovr_p, "r", encoding="utf-8").read())
+
+    cpp_bin = os.environ.get("CPP")
+    cpp_cmd = (cpp_bin.split() if cpp_bin else ["cc", "-E", "-Wno-comment"]) + ["-nostdinc"]
     for inc in include_dirs:
-        cpp_cmd.extend(["-I", inc])
+        cpp_cmd.append(f"-I{inc}")
     cpp_cmd.extend(["-undef", "-x", "assembler-with-cpp", dts_path])
     pre = subprocess.check_output(cpp_cmd)
     dtb = subprocess.check_output(["dtc", "-I", "dts", "-O", "dtb", "-q"], input=pre)
@@ -214,6 +262,43 @@ def parse_one_board(dts_path: str, include_dirs: list) -> dict:
     bds = find_nodes_by_compat(root, "zx-board")
     vid = struct.unpack(">I", bds[0]["props"]["board_info_id"])[0] if (bds and "board_info_id" in bds[0]["props"]) else -1
 
+    # Physical NAND Fixed Partitions (SPIFC or Denali; never virtual mtd-concat)
+    spifc = soc["children"].get("spi@10d0f000")
+    denali = soc["children"].get("nand-controller@1000000") or soc["children"].get("nand@1000000")
+    parts_children = None
+    if is_node_okay(spifc, False) and "flash@0" in spifc["children"] and "partitions" in spifc["children"]["flash@0"]["children"]:
+        parts_children = spifc["children"]["flash@0"]["children"]["partitions"]["children"]
+    elif is_node_okay(denali, False):
+        if "partitions" in denali["children"]:
+            parts_children = denali["children"]["partitions"]["children"]
+        elif "nand@0" in denali["children"] and "partitions" in denali["children"]["nand@0"]["children"]:
+            parts_children = denali["children"]["nand@0"]["children"]["partitions"]["children"]
+    if not parts_children:
+        return None
+
+    raw_parts = []
+    for pn, pnode in parts_children.items():
+        if "reg" not in pnode["props"] or "label" not in pnode["props"]:
+            continue
+        off, sz = struct.unpack(">2I", pnode["props"]["reg"][:8])
+        lbl = pnode["props"]["label"].rstrip(b"\x00").decode()
+        ro = "read-only" in pnode["props"]
+        is_ubi = b"linux,ubi" in pnode["props"].get("compatible", b"")
+        raw_parts.append({
+            "name": lbl,
+            "dts_label": lbl,
+            "offset": int(off),
+            "size": int(sz),
+            "dts_read_only": bool(ro),
+            "is_ubi": bool(is_ubi or lbl in ("ubi", "rootfs", "rootfs_data") or lbl in CONCAT_UBI_LABELS),
+        })
+    raw_parts.sort(key=lambda x: x["offset"])
+    if not raw_parts or raw_parts[0]["offset"] != 0 or raw_parts[0]["size"] not in (0x00200000, 0x00300000):
+        # Skip 1 MiB bootloader non-ONU routers (e.g. sr1010, sr1010-max, sr7420)
+        return None
+    mtd1_size = int(ovr.get("mtd1_size", raw_parts[0]["size"]))
+    stock_env_size = int(ovr.get("stock_env_size", 0x00020000))
+
     # Pinctrl pad-cfg & ssp0_pins
     pctl = soc["children"]["pinctrl@10e20000"]
     pad_raw = pctl["props"].get("zte,pad-cfg", b"")
@@ -230,8 +315,7 @@ def parse_one_board(dts_path: str, include_dirs: list) -> dict:
     ssp0_has_p1_1 = "p1-1" in ssp0_pins
 
     # SPIFC chip-select syscon offset & mask
-    spifc = soc["children"]["spi@10d0f000"]
-    cs_raw = spifc["props"].get("zte,spi-chipselect", b"")
+    cs_raw = spifc["props"].get("zte,spi-chipselect", b"") if spifc else b""
     if len(cs_raw) >= 12:
         _, sfc_cs_off, sfc_cs_mask = struct.unpack(">3I", cs_raw[:12])
     else:
@@ -239,24 +323,70 @@ def parse_one_board(dts_path: str, include_dirs: list) -> dict:
 
     # SSP0 & ZX279201 companion switch
     ssp0 = soc["children"]["spi@14f05000"]
-    ssp0_ok = ssp0["props"].get("status", b"disabled").rstrip(b"\x00") == b"okay"
+    ssp0_ok = is_node_okay(ssp0, False)
     zx201_nodes = find_nodes_by_compat(ssp0, "zte,zx279201") if ssp0_ok else []
     has_zx279201 = 1 if (ssp0_ok and len(zx201_nodes) > 0) else 0
     ssp_ff = struct.unpack(">I", ssp0["props"]["zte,frame-format"])[0] if "zte,frame-format" in ssp0["props"] else 0
-    # SSP0 format reg (+0x08): 0x78 for frame-format 0 + spi-cpha, 0x7a for frame-format 2 + spi-cpha
     ssp0_cfg_default = 0x7a if ssp_ff == 2 else 0x78
 
-    # MDIO0 external 2.5G PHY reset GPIO
-    mdio0 = soc["children"]["mdio@14f01000"]
-    phy_rst = resolve_gpio(phs, mdio0["props"].get("reset-gpios"))
-    phy_rst_release_only = 0
-    if phy_rst:
-        phy_rst_gpio, phy_rst_al = phy_rst[0], int(phy_rst[1])
-    elif slug == "g7615" and is_132:
-        # Documented in zx279132-zte-g7615.dts:26 (gpio2.4 = GPIO 36 released high by U-Boot, not re-pulsed if PHY responds)
-        phy_rst_gpio, phy_rst_al, phy_rst_release_only = 36, 1, 1
+    # Detect external 2.5G PHY across MDIO0 (0x14f01000) & MDIO1 (0x14f02000)
+    mdio0 = soc["children"].get("mdio@14f01000")
+    mdio1 = soc["children"].get("mdio@14f02000")
+    ext_phy_mdio_bus = 0
+    ext_phy_addr = 0xFF
+    ext_phy_node = None
+    has_ext_lan1 = 1
+    for bus_idx, mnode in ((1, mdio1), (0, mdio0)):
+        if not is_node_okay(mnode, False):
+            continue
+        for cn, cnode in sorted(mnode["children"].items()):
+            if "reg" not in cnode["props"] or not (cn.startswith("ethernet-phy") or cn.startswith("phy")):
+                continue
+            reg_val = struct.unpack(">I", cnode["props"]["reg"][:4])[0]
+            if bus_idx == 0 and reg_val in (0x0A, 0x0B, 0x0C, 0x0D):
+                continue
+            ext_phy_mdio_bus = bus_idx
+            ext_phy_addr = int(reg_val)
+            ext_phy_node = cnode
+            break
+        if ext_phy_addr != 0xFF:
+            break
+
+    # Check if ZX279201 is internal FTTR-only with no external 2.5G RJ45 (e.g. G7611V2)
+    if ext_phy_addr == 0xFF and has_zx279201:
+        zx201 = zx201_nodes[0]
+        ports_node = zx201["children"].get("ports")
+        has_rj45_201 = False
+        if ports_node:
+            for pn, pnode in ports_node["children"].items():
+                if not is_node_okay(pnode, True):
+                    continue
+                lbl = pnode["props"].get("label", b"").rstrip(b"\x00").decode()
+                if lbl.startswith("lan") or "phy-handle" in pnode["props"]:
+                    has_rj45_201 = True
+        if not has_rj45_201:
+            has_ext_lan1 = 0
+            ext_phy_mdio_bus = 0xFF
+
+    ext_phy_mdio_bus = int(ovr.get("ext_phy_mdio_bus", ext_phy_mdio_bus))
+    ext_phy_addr = int(ovr.get("ext_phy_addr", ext_phy_addr))
+    has_ext_lan1 = int(ovr.get("has_ext_lan1", has_ext_lan1))
+
+    active_mdio = mdio1 if ext_phy_mdio_bus == 1 else (mdio0 if ext_phy_mdio_bus == 0 else None)
+    phy_rst = resolve_gpio(phs, active_mdio["props"].get("reset-gpios")) if active_mdio else None
+    if not phy_rst and ext_phy_node:
+        phy_rst = resolve_gpio(phs, ext_phy_node["props"].get("reset-gpios"))
+    if not phy_rst and mdio0:
+        phy_rst = resolve_gpio(phs, mdio0["props"].get("reset-gpios"))
+    phy_rst_release_only = int(ovr.get("phy_rst_release_only", 0))
+    if "phy_rst_gpio" in ovr:
+        phy_rst_gpio = int(ovr["phy_rst_gpio"])
+        phy_rst_al = int(ovr.get("phy_rst_active_low", 1))
+    elif phy_rst:
+        phy_rst_gpio, phy_rst_al = int(phy_rst[0]), int(phy_rst[1])
     else:
         phy_rst_gpio, phy_rst_al = -1, 1
+        phy_rst_release_only = 1
 
     # NPPT & UNI_SERDES
     nppt = soc["children"]["ethernet@19000000"]
@@ -285,10 +415,18 @@ def parse_one_board(dts_path: str, include_dirs: list) -> dict:
                 ci += 1 + nc
 
     ge_children = nppt["children"]["ge-ports"]["children"]
+    has_ge_port0 = 1 if ("port@0" in ge_children and is_node_okay(ge_children["port@0"], True)) else 0
+    ge0_silk_lan = 1
+    if has_ge_port0:
+        lbl0 = ge_children["port@0"]["props"].get("label", b"lan1").rstrip(b"\x00").decode()
+        m0 = re.match(r"^lan([1-5])$", lbl0)
+        ge0_silk_lan = int(m0.group(1)) if m0 else (2 if has_ext_lan1 else 1)
     ge_silk_lan = []
     for pidx in (1, 2, 3):
-        lbl = ge_children[f"port@{pidx}"]["props"].get("label", f"lan{pidx + 1}".encode()).rstrip(b"\x00").decode()
-        m_lan = re.match(r"^lan([234])$", lbl)
+        def_lbl = f"lan{pidx + (2 if (has_ge_port0 and has_ext_lan1) else 1)}"
+        pnode = ge_children.get(f"port@{pidx}", {"props": {}})
+        lbl = pnode["props"].get("label", def_lbl.encode()).rstrip(b"\x00").decode()
+        m_lan = re.match(r"^lan([1-5])$", lbl)
         ge_silk_lan.append(int(m_lan.group(1)) if m_lan else (pidx + 1))
 
     # LEDs (Shift-Register vs Direct GPIO)
@@ -316,22 +454,26 @@ def parse_one_board(dts_path: str, include_dirs: list) -> dict:
                 sr_role_bits[role] = int(bit)
             sr_named_leds.append({"name": short_nm, "bit": int(bit), "role": role})
     elif gl_nodes:
-        for ln, lnode in gl_nodes[0]["children"].items():
-            g, al = resolve_gpio(phs, lnode["props"]["gpios"])
-            raw_fn = lnode["props"].get("function", lnode["props"].get("label", ln.encode())).rstrip(b"\x00").decode()
-            short_nm = raw_fn.split(":")[-1].replace("led-", "")
-            # Disambiguate duplicate function="usb" on dual-USB boards (f7005mv3, f7615mv30)
-            if any(x["name"] == short_nm for x in gpio_leds):
-                short_nm = ln.replace("led-", "").replace("led_", "")
-            def_on = lnode["props"].get("default-state", b"").rstrip(b"\x00") == b"on"
-            role = classify_led_role(short_nm)
-            gpio_leds.append({
-                "name": short_nm,
-                "gpio": int(g),
-                "active_low": 1 if al else 0,
-                "default_on": 1 if def_on else 0,
-                "role": role,
-            })
+        for gl in gl_nodes:
+            for ln, lnode in gl["children"].items():
+                res = resolve_gpio(phs, lnode["props"].get("gpios"))
+                if not res:
+                    continue
+                g, al = res
+                raw_fn = lnode["props"].get("function", lnode["props"].get("label", ln.encode())).rstrip(b"\x00").decode()
+                short_nm = raw_fn.split(":")[-1].replace("led-", "")
+                # Disambiguate duplicate function="usb" on dual-USB boards (f7005mv3, f7615mv30)
+                if any(x["name"] == short_nm for x in gpio_leds):
+                    short_nm = ln.replace("led-", "").replace("led_", "")
+                def_on = lnode["props"].get("default-state", b"").rstrip(b"\x00") == b"on"
+                role = classify_led_role(short_nm)
+                gpio_leds.append({
+                    "name": short_nm,
+                    "gpio": int(g),
+                    "active_low": 1 if al else 0,
+                    "default_on": 1 if def_on else 0,
+                    "role": role,
+                })
 
     # Buttons / Keys
     key_nodes = find_nodes_by_compat(root, "gpio-keys")
@@ -358,43 +500,68 @@ def parse_one_board(dts_path: str, include_dirs: list) -> dict:
             reset_key_al = k["active_low"]
             break
 
-    # SPI-NAND Fixed Partitions & Exact Hardware RO Fence
-    parts_children = spifc["children"]["flash@0"]["children"]["partitions"]["children"]
+    # Normalize user vs hardware-RO partitions (supporting mtd-concat & Stage-1 OEM RO boards)
     all_parts = []
-    for pn, pnode in parts_children.items():
-        off, sz = struct.unpack(">2I", pnode["props"]["reg"][:8])
-        lbl = pnode["props"]["label"].rstrip(b"\x00").decode()
-        ro = "read-only" in pnode["props"]
-        is_ubi = b"linux,ubi" in pnode["props"].get("compatible", b"")
-        all_parts.append({
-            "name": lbl,
-            "offset": int(off),
-            "size": int(sz),
-            "dts_read_only": bool(ro),
-            "is_ubi": bool(is_ubi or lbl in ("ubi", "rootfs", "rootfs_data")),
-        })
-    all_parts.sort(key=lambda x: x["offset"])
+    has_explicit_kernel = any(p["dts_label"] == "kernel" for p in raw_parts)
+    has_concat_or_std = any(
+        (not p["dts_read_only"]) or (p["dts_label"] in USER_PART_LABELS) or (p["dts_label"] in CONCAT_UBI_LABELS)
+        for p in raw_parts
+    )
+    for p in raw_parts:
+        lbl = p["dts_label"]
+        is_user = (not p["dts_read_only"]) or (lbl in USER_PART_LABELS) or (lbl in CONCAT_UBI_LABELS)
+        norm_name = lbl
+        if lbl == "kernel1" and not has_explicit_kernel and (not p["dts_read_only"] or not has_concat_or_std):
+            is_user = True
+            norm_name = "kernel"
+        entry = {
+            "name": norm_name,
+            "offset": p["offset"],
+            "size": p["size"],
+            "dts_read_only": p["dts_read_only"],
+            "is_ubi": p["is_ubi"],
+        }
+        all_parts.append((entry, is_user))
 
-    user_parts = [p for p in all_parts if (not p["dts_read_only"]) or (p["name"] in USER_PART_LABELS)]
+    user_parts = [e for e, u in all_parts if u]
+    ro_parts_list = [e for e, u in all_parts if not u]
     if not user_parts:
         raise ValueError(f"{fn}: no user firmware partitions found!")
 
-    fence_start = user_parts[0]["offset"]
+    # Match SG350H canonical order: keep "kernel" first in BOARD_USER_PART_ITEMS when present
+    user_parts.sort(key=lambda p: (0 if p["name"] == "kernel" else 1, p["offset"]))
+
+    fence_start = min(p["offset"] for p in user_parts)
     fence_end = max(p["offset"] + p["size"] for p in user_parts)
-    ro_holes = [
-        p for p in all_parts
-        if p["dts_read_only"] and (p["name"] not in USER_PART_LABELS) and (fence_start < p["offset"] < fence_end)
-    ]
-    if len(ro_holes) > 1:
-        raise ValueError(f"{fn}: unexpected multiple mid-flash RO holes: {ro_holes}")
-    ro_hole_start = ro_holes[0]["offset"] if ro_holes else 0
-    ro_hole_end = (ro_holes[0]["offset"] + ro_holes[0]["size"]) if ro_holes else 0
-    has_dts_tail_bbt = 1 if (fence_end <= 0x0ff00000 or any(p["offset"] >= 0x0ff00000 and p["dts_read_only"] for p in all_parts)) else 0
+    max_part_end = max(p["offset"] + p["size"] for p, _ in all_parts)
+    flash_total_est = 0x20000000 if max_part_end > 0x10000000 else 0x10000000
+    nand_page_size = int(ovr.get("nand_page_size", 4096 if flash_total_est > 0x10000000 else 2048))
+
+    # Merge contiguous mid-flash RO partitions into intervals; all individual RO parts
+    # are also emitted into BOARD_RO_PART_ITEMS and enforced by zx27913x_spifc_nand.c.
+    mid_ro = sorted(
+        [p for p in ro_parts_list if fence_start < p["offset"] < fence_end],
+        key=lambda x: x["offset"],
+    )
+    ro_intervals = []
+    for p in mid_ro:
+        p_end = p["offset"] + p["size"]
+        if ro_intervals and ro_intervals[-1][1] == p["offset"]:
+            ro_intervals[-1][1] = p_end
+        else:
+            ro_intervals.append([p["offset"], p_end])
+    ro_hole_start = ro_intervals[0][0] if ro_intervals else 0
+    ro_hole_end = ro_intervals[0][1] if ro_intervals else 0
+
+    tail_ro_parts = [p for p in ro_parts_list if p["offset"] >= fence_end]
+    has_explicit_bbt = any("bbt" in p["name"].lower() for p, _ in all_parts)
+    has_unmapped_tail_bbt = (fence_end < flash_total_est) and (len(tail_ro_parts) == 0)
+    has_dts_tail_bbt = int(ovr.get("has_dts_tail_bbt", 1 if (has_explicit_bbt or has_unmapped_tail_bbt) else 0))
 
     kern_part = next((p for p in user_parts if p["name"] == "kernel"), user_parts[0])
-    ubi_part = next((p for p in user_parts if p["name"] in ("ubi", "rootfs")), user_parts[-1])
-    ded_bm = next((p for p in all_parts if p["name"] == "bootmeta" and p["size"] >= 0x00100000), None)
-    ro_parts_list = [p for p in all_parts if p not in user_parts]
+    ubi_cands = [p for p in user_parts if p["name"] in ("ubi", "rootfs") or p["name"] in CONCAT_UBI_LABELS]
+    ubi_part = ubi_cands[-1] if ubi_cands else user_parts[-1]
+    ded_bm = next((p for p, _ in all_parts if p["name"] == "bootmeta" and p["size"] >= 0x00100000), None)
     if is_132:
         # B-rev1 / M6.18 absorption: ZX279132 uses mtd1 tail 3-block reverse zero-wear pool
         # [0x002a0000..0x00300000) (Blk 23->22->21), freeing legacy 0x01900000..0x01a00000 RO hole.
@@ -410,21 +577,24 @@ def parse_one_board(dts_path: str, include_dirs: list) -> dict:
         has_dedicated_bootmeta = 0
         bootmeta_off = kern_part["offset"] + kern_part["size"] - 0x00100000
 
-    prompt_upper = slug.upper()
+    prompt_upper = slug.upper().replace("_", "-")
+    if "_" not in slug or vendor == "zte":
+        prompt_upper = slug.upper()
     banner_name = f"{slug} {soc_upper}"
-    covers_variants = (
-        [
-            "ZTE ZXHN G7615 V1 CU (vid=57)",
-            "ZTE ZXHN G7615 V1 CT (vid=91/141)",
-            "ZTE ZXHN G7615 V1 CMCC",
-            "CMCC FTTR HX5-FM1Pro (vid=155)",
-        ]
-        if (slug == "g7615" and is_132)
-        else [model]
-    )
+    covers_variants = ovr.get("covers_variants", [model])
+    if vendor == "skyworth" and raw_model == "d849n-cu":
+        openwrt_dev = "skyworth_sk-d849n-cu"
+    elif vendor == "zte" and raw_model == "hx5-fm1pro":
+        openwrt_dev = "zte_hx5_fm1pro"
+    else:
+        openwrt_dev = f"{vendor}_{raw_model}"
+    openwrt_dev = ovr.get("openwrt_device", openwrt_dev)
 
     return {
         "slug": slug,
+        "vendor": vendor,
+        "raw_model": raw_model,
+        "openwrt_device": openwrt_dev,
         "is_probe_edition": 0,
         "is_generic_probe": 0,
         "target_name": f"zte_{slug}",
@@ -439,11 +609,20 @@ def parse_one_board(dts_path: str, include_dirs: list) -> dict:
         "kconfig_sym": f"ZWRT_BOARD_{slug.upper()}",
         "dts_file": fn,
         "dts_sha256": sha256_file(dts_path),
-        "uboot_dts_stem": f"{soc_tag}-zte-{slug}-uboot",
+        "uboot_dts_stem": f"{soc_tag}-{vendor}-{raw_model}-uboot",
         "model": model,
         "compatibles": compat_list,
         "soc": soc_upper,
+        "soc_tag": soc_tag,
         "is_zx279132": is_132,
+        "mtd1_size": mtd1_size,
+        "stock_env_size": stock_env_size,
+        "nand_page_size": nand_page_size,
+        "ext_phy_mdio_bus": ext_phy_mdio_bus,
+        "ext_phy_addr": ext_phy_addr,
+        "has_ext_lan1": has_ext_lan1,
+        "has_ge_port0": has_ge_port0,
+        "ge0_silk_lan": ge0_silk_lan,
         "bdinfo_vid": vid,
         "banner_name": banner_name,
         "prompt": f"{prompt_upper}-UBoot> ",
@@ -478,6 +657,7 @@ def parse_one_board(dts_path: str, include_dirs: list) -> dict:
         "fence_end": fence_end,
         "ro_hole_start": ro_hole_start,
         "ro_hole_end": ro_hole_end,
+        "ro_hole_count": len(ro_intervals),
         "has_dts_tail_bbt": has_dts_tail_bbt,
         "def_kern_off": kern_part["offset"],
         "def_kern_size": kern_part["size"],
@@ -513,7 +693,16 @@ def make_probe_board(is_132: int) -> dict:
         "model": f"ZTE {soc_upper} Hardware Adaptation Probe (Read-Only)",
         "compatibles": [f"zte,{soc_tag}-probe", f"zte,{soc_tag}"],
         "soc": soc_upper,
+        "soc_tag": soc_tag,
         "is_zx279132": is_132,
+        "mtd1_size": 0x00300000,
+        "stock_env_size": 0x00020000,
+        "nand_page_size": 2048,
+        "ext_phy_mdio_bus": 0,
+        "ext_phy_addr": 0xFF,
+        "has_ext_lan1": 1,
+        "has_ge_port0": 0,
+        "ge0_silk_lan": 1,
         "bdinfo_vid": -1,
         "banner_name": f"{soc_tag}-probe {soc_upper} [PROBE-RO]",
         "prompt": f"ZWRT-{'132' if is_132 else '133'}-PROBE> ",
@@ -620,6 +809,11 @@ def emit_defconfig(b: dict, force_probe: bool = False) -> str:
     dts_name = b["uboot_dts_stem"]
     is_probe = bool(force_probe or b.get("is_probe_edition"))
     prompt = b.get("probe_prompt", b["prompt"]) if is_probe else b["prompt"]
+    lan1_line = (
+        "CONFIG_ZTE_ZX27913X_LAN1_2G5=y"
+        if b.get("has_ext_lan1", 1)
+        else "# CONFIG_ZTE_ZX27913X_LAN1_2G5 is not set"
+    )
     probe_lines = (
         "CONFIG_ZWRT_PROBE_EDITION=y\nCONFIG_ZWRT_WEB_RECOVERY=y"
         if is_probe
@@ -657,7 +851,7 @@ CONFIG_ZTE_ZX27913X_SERIAL=y
 CONFIG_NET=y
 CONFIG_DM_ETH=y
 CONFIG_ZTE_ZX27913X_ETH=y
-CONFIG_ZTE_ZX27913X_LAN1_2G5=y
+{lan1_line}
 {probe_lines}
 CONFIG_CC_OPTIMIZE_FOR_SIZE=y
 CONFIG_LTO=y
@@ -750,16 +944,29 @@ CONFIG_LOCALVERSION_AUTO=y
 """
 
 
-def emit_kconfig(boards: list) -> str:
-    choices = []
+def emit_kconfig_boards(boards: list) -> str:
+    choices = [
+        "# SPDX-License-Identifier: GPL-2.0+",
+        "# Auto-generated per-board Kconfig menu — add new DTS to tools/zwrt_zte/dts/ or add entry here",
+        "",
+        "choice",
+        '\tprompt "ZWRT ZX279133 / ZX279132 Target Board Profile"',
+        "\tdefault ZWRT_BOARD_G7615AV5",
+        "",
+    ]
     for b in boards:
         choices.append(
             f"""config {b['kconfig_sym']}
 \tbool "{b['model']} ({b['soc']}, {b['dts_file']})"
 """
         )
-    return (
-        """if TARGET_ZTE_ZX27913X
+    choices.append('source "board/zte/zx27913x/Kconfig.boards.standalone"\n')
+    choices.append("endchoice\n")
+    return "\n".join(choices)
+
+
+def emit_kconfig_main() -> str:
+    return """if TARGET_ZTE_ZX27913X
 
 config SYS_BOARD
 \tdefault "zx27913x"
@@ -770,21 +977,15 @@ config SYS_VENDOR
 config SYS_CONFIG_NAME
 \tdefault "zte_zx27913x"
 
-choice
-\tprompt "ZWRT ZTE ZX279133 / ZX279132 Target Board Profile"
-\tdefault ZWRT_BOARD_G7615AV5
-
-"""
-        + "\n".join(choices)
-        + """endchoice
+source "board/zte/zx27913x/Kconfig.boards"
 
 config ZWRT_PROBE_EDITION
-	bool "Hardware Adaptation Read-Only Probe Edition (100% Flash-write-locked)"
-	default y if ZWRT_BOARD_ZX279133_PROBE || ZWRT_BOARD_ZX279132_PROBE
+\tbool "Hardware Adaptation Read-Only Probe Edition (100% Flash-write-locked)"
+\tdefault y if ZWRT_BOARD_ZX279133_PROBE || ZWRT_BOARD_ZX279132_PROBE
 
 config ZWRT_WEB_RECOVERY
-	bool "Compile pure-RAM Web/Telnet/DNS/UDP:37541 recovery suite (`httpd`)"
-	default y
+\tbool "Compile pure-RAM Web/Telnet/DNS/UDP:37541 recovery suite (`httpd`)"
+\tdefault y
 
 config ZTE_ZX27913X_LAN1_2G5
 \tbool "Enable lan1 2.5G RJ45 port in U-Boot recovery (ZX279201 10GBASE-R or Direct-SoC XMAC0/XMAC1)"
@@ -794,17 +995,182 @@ config ZTE_ZX27913X_LAN1_2G5
 \t  Brings up the board's 2.5G RJ45 port in U-Boot recovery/TFTP/httpd mode
 \t  using either SSP0 + ZX279201 10GBASE-R + UNI57 (Tier 1A) or Direct-SoC
 \t  XMAC0/XPCS0/UNI_SERDES Lane 0 (Tier 1B ZX279133) / XMAC1/XPCS1/UNI_SERDES
-\t  Lane 1 (Tier 2 ZX279132) with Realtek RTL8221B/8226B & ZTE ZX279051 C45 PHYs.
+\t  Lane 1 (Tier 2 ZX279132) with Realtek RTL8221B/8226B, MxL GPY211C,
+\t  Motorcomm YT8821 & ZTE ZX279051 PHYs.
 
 endif
 """
-    )
 
 
-def emit_profiles_header(boards: list) -> str:
+def emit_one_profile_header(b: dict) -> str:
+    guard = f"_ZWRT_BOARD_PROFILE_{b['slug'].upper()}_H_"
+    fence_mib = b["fence_start"] >> 20
     out = [
         "/* SPDX-License-Identifier: GPL-2.0+ */",
-        "/* Auto-generated by tools/zwrt_zte/zwrt_dts_to_uboot.py from ZWRT compiled FDTs — DO NOT EDIT MANUALLY */",
+        f"/* Decoupled board profile for {b['model']} ({b['dts_file']}) */",
+        f"#ifndef {guard}",
+        f"#define {guard}",
+        "",
+        f'#define BOARD_SLUG                "{b["slug"]}"',
+        f'#define BOARD_MODEL               "{b["model"]}"',
+        f'#define BOARD_SOC_NAME            "{b["soc"]}"',
+        f'#define BOARD_IS_GENERIC_PROBE    {b.get("is_generic_probe", 0)}',
+    ]
+    if not b.get("is_generic_probe", 0):
+        out.append("#if defined(CONFIG_ZWRT_PROBE_EDITION)")
+        out.append(f'#define BOARD_BANNER_NAME         "{b["probe_banner_name"]}"')
+        out.append(f'#define BOARD_PROMPT              "{b["probe_prompt"]}"')
+        out.append("#else")
+        out.append(f'#define BOARD_BANNER_NAME         "{b["banner_name"]}"')
+        out.append(f'#define BOARD_PROMPT              "{b["prompt"]}"')
+        out.append("#endif")
+    else:
+        out.append(f'#define BOARD_BANNER_NAME         "{b["banner_name"]}"')
+        out.append(f'#define BOARD_PROMPT              "{b["prompt"]}"')
+
+    out.extend([
+        f'#define BOARD_DTS_SOURCE          "{b["dts_file"]}"',
+        f'#define BOARD_LAYOUT_NAME         "{b["layout_name"]}"',
+        f'#define BOARD_IS_ZX279132         {b["is_zx279132"]}',
+        f'#define BOARD_MTD1_SIZE           0x{b["mtd1_size"]:08x}U',
+        f'#define BOARD_STOCK_ENV_SIZE      0x{b["stock_env_size"]:08x}U',
+        f'#define BOARD_NAND_PAGE_SIZE      {b["nand_page_size"]}U',
+        f'#define BOARD_EXT_PHY_MDIO_BUS    0x{b["ext_phy_mdio_bus"]:x}U',
+        f'#define BOARD_EXT_PHY_ADDR        0x{b["ext_phy_addr"]:x}U',
+        f'#define BOARD_HAS_EXT_LAN1        {b["has_ext_lan1"]}',
+        f'#define BOARD_HAS_GE_PORT0        {b["has_ge_port0"]}',
+        f'#define BOARD_GE_PORT0_LAN        {b["ge0_silk_lan"]}U',
+        f'#define BOARD_SECMON_START        0x{b["secmon_start"]:08x}UL',
+        f'#define BOARD_SFC_CS_OFF          0x{b["sfc_cs_off"]:02x}UL',
+        f'#define BOARD_SFC_CS_MASK         0x{b["sfc_cs_mask"]:08x}U',
+        f'#define BOARD_HAS_ZX279201        {b["has_zx279201"]}',
+        f'#define BOARD_SSP0_CFG_DEFAULT    0x{b["ssp0_cfg_default"]:02x}U',
+        f'#define BOARD_SSP0_HAS_P1_1       {b["ssp0_has_p1_1"]}',
+        f'#define BOARD_PRIMARY_XMAC        {b["primary_xmac"]}U',
+        f'#define BOARD_PRIMARY_HW_PORT     {b["primary_hw_port"]}U',
+        f'#define BOARD_SERDES_LANE         {b["serdes_lane"]}U',
+        f'#define BOARD_WOE_EXT_32B         {b["woe_ext_32b"]}',
+        f'#define BOARD_GE_PORT1_LAN        {b["ge_silk_lan"][0]}U',
+        f'#define BOARD_GE_PORT2_LAN        {b["ge_silk_lan"][1]}U',
+        f'#define BOARD_GE_PORT3_LAN        {b["ge_silk_lan"][2]}U',
+        f'#define BOARD_PHY_RST_GPIO        ({b["phy_rst_gpio"]})',
+        f'#define BOARD_PHY_RST_ACTIVE_LOW  {b["phy_rst_active_low"]}',
+        f'#define BOARD_PHY_RST_REL_ONLY    {b["phy_rst_release_only"]}',
+        f'#define BOARD_LED_IS_SR           {b["led_is_sr"]}',
+        f'#define BOARD_SR_DATA_GPIO        {b["sr_data_gpio"]}U',
+        f'#define BOARD_SR_CLK_GPIO         {b["sr_clk_gpio"]}U',
+        f'#define BOARD_SR_LATCH_GPIO       {b["sr_latch_gpio"]}U',
+        f'#define BOARD_SR_NUM_LEDS         {b["sr_num_leds"]}U',
+        f'#define BOARD_SR_HAS_MAP          {b["sr_has_map"]}',
+        f'#define BOARD_RESET_KEY_GPIO      ({b["reset_key_gpio"]})',
+        f'#define BOARD_RESET_KEY_ACT_LOW   {b["reset_key_active_low"]}',
+        f'#define BOARD_FENCE_START         0x{b["fence_start"]:08x}U',
+        f'#define BOARD_FENCE_START_STR     "0x{b["fence_start"]:08x}"',
+        f'#define BOARD_FENCE_MIB           {fence_mib}U',
+        f'#define BOARD_FENCE_MIB_STR       "{fence_mib}"',
+        f'#define BOARD_DTS_FENCE_END       0x{b["fence_end"]:08x}U',
+        f'#define BOARD_RO_HOLE_START       0x{b["ro_hole_start"]:08x}U',
+        f'#define BOARD_RO_HOLE_END         0x{b["ro_hole_end"]:08x}U',
+        f'#define BOARD_HAS_DTS_TAIL_BBT    {b["has_dts_tail_bbt"]}',
+        f'#define BOARD_DEF_KERN_OFF        0x{b["def_kern_off"]:08x}U',
+        f'#define BOARD_DEF_KERN_SIZE       0x{b["def_kern_size"]:08x}U',
+        f'#define BOARD_DEF_UBI_OFF         0x{b["def_ubi_off"]:08x}U',
+        f'#define BOARD_DEF_UBI_SIZE        0x{b["def_ubi_size"]:08x}U',
+        f'#define BOARD_BOOTMETA_OFF        0x{b["bootmeta_off"]:08x}U',
+        f'#define BOARD_HAS_DEDICATED_BOOTMETA {b.get("has_dedicated_bootmeta", 0)}',
+    ])
+
+    if b["pad_cfg"]:
+        pads_s = ", ".join(f"{{ 0x{o:02x}U, 0x{v:08x}U }}" for o, v in b["pad_cfg"])
+        out.append(f"#define BOARD_PAD_CFG_COUNT       {len(b['pad_cfg'])}U")
+        out.append(f"#define BOARD_PAD_CFG_ITEMS       {pads_s}")
+    else:
+        out.append("#define BOARD_PAD_CFG_COUNT       0U")
+        out.append("#define BOARD_PAD_CFG_ITEMS       { 0, 0 }")
+
+    sr_bits_s = ", ".join(str(x) for x in b["sr_role_bits"])
+    out.append(f"#define BOARD_SR_ROLE_BITS        {sr_bits_s}")
+    if b["sr_named_leds"]:
+        srl_s = ", ".join(f'{{ "{x["name"]}", {x["bit"]}U, {x["role"]} }}' for x in b["sr_named_leds"])
+        out.append(f"#define BOARD_SR_NAMED_COUNT      {len(b['sr_named_leds'])}U")
+        out.append(f"#define BOARD_SR_NAMED_ITEMS      {srl_s}")
+    else:
+        out.append("#define BOARD_SR_NAMED_COUNT      0U")
+        out.append('#define BOARD_SR_NAMED_ITEMS      { "", 0, -1 }')
+
+    if b["gpio_leds"]:
+        gleds_s = ", ".join(
+            f'{{ "{x["name"]}", {x["gpio"]}U, {x["active_low"]}U, {x["default_on"]}U, {x["role"]} }}'
+            for x in b["gpio_leds"]
+        )
+        out.append(f"#define BOARD_GPIO_LED_COUNT      {len(b['gpio_leds'])}U")
+        out.append(f"#define BOARD_GPIO_LED_ITEMS      {gleds_s}")
+    else:
+        out.append("#define BOARD_GPIO_LED_COUNT      0U")
+        out.append('#define BOARD_GPIO_LED_ITEMS      { "", 0, 1, 0, -1 }')
+
+    if b["keys"]:
+        keys_s = ", ".join(f'{{ "{x["name"]}", {x["gpio"]}U, {x["active_low"]}U }}' for x in b["keys"])
+        out.append(f"#define BOARD_KEY_COUNT           {len(b['keys'])}U")
+        out.append(f"#define BOARD_KEY_ITEMS           {keys_s}")
+    else:
+        out.append("#define BOARD_KEY_COUNT           0U")
+        out.append('#define BOARD_KEY_ITEMS           { "", 0, 1 }')
+
+    parts_s = ", ".join(
+        f'{{ "{p["name"]}", 0x{p["offset"]:08x}U, 0x{p["size"]:08x}U, {1 if p["is_ubi"] else 0}U }}'
+        for p in b["user_parts"]
+    )
+    out.append(f"#define BOARD_USER_PART_COUNT     {len(b['user_parts'])}U")
+    out.append(f"#define BOARD_USER_PART_ITEMS     {parts_s}")
+
+    if b["ro_parts"]:
+        ro_s = ", ".join(
+            f'{{ "{p["name"]}", 0x{p["offset"]:08x}U, 0x{p["size"]:08x}U, 0U }}'
+            for p in b["ro_parts"]
+        )
+        out.append(f"#define BOARD_RO_PART_COUNT       {len(b['ro_parts'])}U")
+        out.append(f"#define BOARD_RO_PART_ITEMS       {ro_s}")
+    else:
+        out.append("#define BOARD_RO_PART_COUNT       0U")
+        out.append('#define BOARD_RO_PART_ITEMS       { "", 0U, 0U, 0U }')
+
+    out.append("")
+    out.append(f"#endif /* {guard} */")
+    out.append("")
+    return "\n".join(out)
+
+
+def emit_profiles_select(boards: list) -> str:
+    out = [
+        "/* SPDX-License-Identifier: GPL-2.0+ */",
+        "/* Auto-generated board profile selector — each board lives in profiles/<slug>.h */",
+        "#ifndef _ZWRT_BOARD_PROFILES_SELECT_H_",
+        "#define _ZWRT_BOARD_PROFILES_SELECT_H_",
+        "",
+        '#include "select_standalone.h"',
+        "",
+        "#ifndef _ZWRT_STANDALONE_PROFILE_SELECTED_",
+    ]
+    non_def = [b for b in boards if b["slug"] != "g7615av5"]
+    for idx, b in enumerate(non_def):
+        kw = "#if" if idx == 0 else "#elif"
+        out.append(f'{kw} defined(CONFIG_{b["kconfig_sym"]})')
+        out.append(f'#include "{b["slug"]}.h"')
+    out.append("#else")
+    out.append('#include "g7615av5.h"')
+    out.append("#endif")
+    out.append("#endif /* _ZWRT_STANDALONE_PROFILE_SELECTED_ */")
+    out.append("")
+    out.append("#endif /* _ZWRT_BOARD_PROFILES_SELECT_H_ */")
+    out.append("")
+    return "\n".join(out)
+
+
+def emit_profiles_common() -> str:
+    out = [
+        "/* SPDX-License-Identifier: GPL-2.0+ */",
+        "/* Common board profile types & decoupled per-board include (profiles/<slug>.h) */",
         "#ifndef _ZWRT_BOARD_PROFILES_H_",
         "#define _ZWRT_BOARD_PROFILES_H_",
         "",
@@ -848,162 +1214,146 @@ struct zwrt_part_desc {
 \tu32 size;
 \tu8  is_ubi;
 };
+
+#include "profiles/select.h"
+
+/* Safe fallback defaults for minimal hand-authored profiles/<new_board>.h */
+#ifndef BOARD_MTD1_SIZE
+#define BOARD_MTD1_SIZE           0x00300000U
+#endif
+#ifndef BOARD_STOCK_ENV_SIZE
+#define BOARD_STOCK_ENV_SIZE      0x00020000U
+#endif
+#ifndef BOARD_NAND_PAGE_SIZE
+#define BOARD_NAND_PAGE_SIZE      2048U
+#endif
+#ifndef BOARD_EXT_PHY_MDIO_BUS
+#define BOARD_EXT_PHY_MDIO_BUS    0U
+#endif
+#ifndef BOARD_EXT_PHY_ADDR
+#define BOARD_EXT_PHY_ADDR        0xffU
+#endif
+#ifndef BOARD_HAS_EXT_LAN1
+#define BOARD_HAS_EXT_LAN1        1
+#endif
+#ifndef BOARD_HAS_GE_PORT0
+#define BOARD_HAS_GE_PORT0        0
+#endif
+#ifndef BOARD_GE_PORT0_LAN
+#define BOARD_GE_PORT0_LAN        1U
+#endif
+
+#endif /* _ZWRT_BOARD_PROFILES_H_ */
 """)
-
-    for idx, b in enumerate(boards):
-        cond = "#if " if idx == 0 else "#elif "
-        if b["slug"] == "g7615av5":
-            # Default fallback if no other ZWRT_BOARD_* is selected
-            others = " && ".join(f"!defined(CONFIG_{ob['kconfig_sym']})" for ob in boards if ob["slug"] != "g7615av5")
-            out.append(f"{cond}defined(CONFIG_{b['kconfig_sym']}) || ({others})")
-        else:
-            out.append(f"{cond}defined(CONFIG_{b['kconfig_sym']})")
-
-        fence_mib = b["fence_start"] >> 20
-        out.append(f'#define BOARD_SLUG                "{b["slug"]}"')
-        out.append(f'#define BOARD_MODEL               "{b["model"]}"')
-        out.append(f'#define BOARD_SOC_NAME            "{b["soc"]}"')
-        out.append(f'#define BOARD_IS_GENERIC_PROBE    {b.get("is_generic_probe", 0)}')
-        if not b.get("is_generic_probe", 0):
-            out.append("#if defined(CONFIG_ZWRT_PROBE_EDITION)")
-            out.append(f'#define BOARD_BANNER_NAME         "{b["probe_banner_name"]}"')
-            out.append(f'#define BOARD_PROMPT              "{b["probe_prompt"]}"')
-            out.append("#else")
-            out.append(f'#define BOARD_BANNER_NAME         "{b["banner_name"]}"')
-            out.append(f'#define BOARD_PROMPT              "{b["prompt"]}"')
-            out.append("#endif")
-        else:
-            out.append(f'#define BOARD_BANNER_NAME         "{b["banner_name"]}"')
-            out.append(f'#define BOARD_PROMPT              "{b["prompt"]}"')
-        out.append(f'#define BOARD_DTS_SOURCE          "{b["dts_file"]}"')
-        out.append(f'#define BOARD_LAYOUT_NAME         "{b["layout_name"]}"')
-        out.append(f'#define BOARD_IS_ZX279132         {b["is_zx279132"]}')
-        out.append(f'#define BOARD_SECMON_START        0x{b["secmon_start"]:08x}UL')
-        out.append(f'#define BOARD_SFC_CS_OFF          0x{b["sfc_cs_off"]:02x}UL')
-        out.append(f'#define BOARD_SFC_CS_MASK         0x{b["sfc_cs_mask"]:08x}U')
-        out.append(f'#define BOARD_HAS_ZX279201        {b["has_zx279201"]}')
-        out.append(f'#define BOARD_SSP0_CFG_DEFAULT    0x{b["ssp0_cfg_default"]:02x}U')
-        out.append(f'#define BOARD_SSP0_HAS_P1_1       {b["ssp0_has_p1_1"]}')
-        out.append(f'#define BOARD_PRIMARY_XMAC        {b["primary_xmac"]}U')
-        out.append(f'#define BOARD_PRIMARY_HW_PORT     {b["primary_hw_port"]}U')
-        out.append(f'#define BOARD_SERDES_LANE         {b["serdes_lane"]}U')
-        out.append(f'#define BOARD_WOE_EXT_32B         {b["woe_ext_32b"]}')
-        out.append(f'#define BOARD_GE_PORT1_LAN        {b["ge_silk_lan"][0]}U')
-        out.append(f'#define BOARD_GE_PORT2_LAN        {b["ge_silk_lan"][1]}U')
-        out.append(f'#define BOARD_GE_PORT3_LAN        {b["ge_silk_lan"][2]}U')
-        out.append(f'#define BOARD_PHY_RST_GPIO        ({b["phy_rst_gpio"]})')
-        out.append(f'#define BOARD_PHY_RST_ACTIVE_LOW  {b["phy_rst_active_low"]}')
-        out.append(f'#define BOARD_PHY_RST_REL_ONLY    {b["phy_rst_release_only"]}')
-        out.append(f'#define BOARD_LED_IS_SR           {b["led_is_sr"]}')
-        out.append(f'#define BOARD_SR_DATA_GPIO        {b["sr_data_gpio"]}U')
-        out.append(f'#define BOARD_SR_CLK_GPIO         {b["sr_clk_gpio"]}U')
-        out.append(f'#define BOARD_SR_LATCH_GPIO       {b["sr_latch_gpio"]}U')
-        out.append(f'#define BOARD_SR_NUM_LEDS         {b["sr_num_leds"]}U')
-        out.append(f'#define BOARD_SR_HAS_MAP          {b["sr_has_map"]}')
-        out.append(f'#define BOARD_RESET_KEY_GPIO      ({b["reset_key_gpio"]})')
-        out.append(f'#define BOARD_RESET_KEY_ACT_LOW   {b["reset_key_active_low"]}')
-        out.append(f'#define BOARD_FENCE_START         0x{b["fence_start"]:08x}U')
-        out.append(f'#define BOARD_FENCE_START_STR     "0x{b["fence_start"]:08x}"')
-        out.append(f'#define BOARD_FENCE_MIB           {fence_mib}U')
-        out.append(f'#define BOARD_FENCE_MIB_STR       "{fence_mib}"')
-        out.append(f'#define BOARD_DTS_FENCE_END       0x{b["fence_end"]:08x}U')
-        out.append(f'#define BOARD_RO_HOLE_START       0x{b["ro_hole_start"]:08x}U')
-        out.append(f'#define BOARD_RO_HOLE_END         0x{b["ro_hole_end"]:08x}U')
-        out.append(f'#define BOARD_HAS_DTS_TAIL_BBT    {b["has_dts_tail_bbt"]}')
-        out.append(f'#define BOARD_DEF_KERN_OFF        0x{b["def_kern_off"]:08x}U')
-        out.append(f'#define BOARD_DEF_KERN_SIZE       0x{b["def_kern_size"]:08x}U')
-        out.append(f'#define BOARD_DEF_UBI_OFF         0x{b["def_ubi_off"]:08x}U')
-        out.append(f'#define BOARD_DEF_UBI_SIZE        0x{b["def_ubi_size"]:08x}U')
-        out.append(f'#define BOARD_BOOTMETA_OFF        0x{b["bootmeta_off"]:08x}U')
-        out.append(f'#define BOARD_HAS_DEDICATED_BOOTMETA {b.get("has_dedicated_bootmeta", 0)}')
-
-        # Pad-cfg initializer macro
-        if b["pad_cfg"]:
-            pads_s = ", ".join(f"{{ 0x{o:02x}U, 0x{v:08x}U }}" for o, v in b["pad_cfg"])
-            out.append(f"#define BOARD_PAD_CFG_COUNT       {len(b['pad_cfg'])}U")
-            out.append(f"#define BOARD_PAD_CFG_ITEMS       {pads_s}")
-        else:
-            out.append("#define BOARD_PAD_CFG_COUNT       0U")
-            out.append("#define BOARD_PAD_CFG_ITEMS       { 0, 0 }")
-
-        # SR role bit array & SR named list
-        sr_bits_s = ", ".join(str(x) for x in b["sr_role_bits"])
-        out.append(f"#define BOARD_SR_ROLE_BITS        {sr_bits_s}")
-        if b["sr_named_leds"]:
-            srl_s = ", ".join(f'{{ "{x["name"]}", {x["bit"]}U, {x["role"]} }}' for x in b["sr_named_leds"])
-            out.append(f"#define BOARD_SR_NAMED_COUNT      {len(b['sr_named_leds'])}U")
-            out.append(f"#define BOARD_SR_NAMED_ITEMS      {srl_s}")
-        else:
-            out.append("#define BOARD_SR_NAMED_COUNT      0U")
-            out.append('#define BOARD_SR_NAMED_ITEMS      { "", 0, -1 }')
-
-        # GPIO LEDs array
-        if b["gpio_leds"]:
-            gleds_s = ", ".join(
-                f'{{ "{x["name"]}", {x["gpio"]}U, {x["active_low"]}U, {x["default_on"]}U, {x["role"]} }}'
-                for x in b["gpio_leds"]
-            )
-            out.append(f"#define BOARD_GPIO_LED_COUNT      {len(b['gpio_leds'])}U")
-            out.append(f"#define BOARD_GPIO_LED_ITEMS      {gleds_s}")
-        else:
-            out.append("#define BOARD_GPIO_LED_COUNT      0U")
-            out.append('#define BOARD_GPIO_LED_ITEMS      { "", 0, 1, 0, -1 }')
-
-        # Keys array
-        if b["keys"]:
-            keys_s = ", ".join(f'{{ "{x["name"]}", {x["gpio"]}U, {x["active_low"]}U }}' for x in b["keys"])
-            out.append(f"#define BOARD_KEY_COUNT           {len(b['keys'])}U")
-            out.append(f"#define BOARD_KEY_ITEMS           {keys_s}")
-        else:
-            out.append("#define BOARD_KEY_COUNT           0U")
-            out.append('#define BOARD_KEY_ITEMS           { "", 0, 1 }')
-
-        # Default writable user partitions
-        parts_s = ", ".join(
-            f'{{ "{p["name"]}", 0x{p["offset"]:08x}U, 0x{p["size"]:08x}U, {1 if p["is_ubi"] else 0}U }}'
-            for p in b["user_parts"]
-        )
-        out.append(f"#define BOARD_USER_PART_COUNT     {len(b['user_parts'])}U")
-        out.append(f"#define BOARD_USER_PART_ITEMS     {parts_s}")
-
-        # Exact ZWRT FDT read-only / locked partitions
-        if b["ro_parts"]:
-            ro_s = ", ".join(
-                f'{{ "{p["name"]}", 0x{p["offset"]:08x}U, 0x{p["size"]:08x}U, 0U }}'
-                for p in b["ro_parts"]
-            )
-            out.append(f"#define BOARD_RO_PART_COUNT       {len(b['ro_parts'])}U")
-            out.append(f"#define BOARD_RO_PART_ITEMS       {ro_s}")
-        else:
-            out.append("#define BOARD_RO_PART_COUNT       0U")
-            out.append('#define BOARD_RO_PART_ITEMS       { "", 0U, 0U, 0U }')
-        out.append("")
-
-    out.append("#endif /* CONFIG_ZWRT_BOARD_* */")
-    out.append("#endif /* _ZWRT_BOARD_PROFILES_H_ */")
-    out.append("")
     return "\n".join(out)
 
 
+def sync_openwrt_integration(uboot_root: str, boards: list, probe_boards: list) -> None:
+    integ_dir = os.path.join(uboot_root, "tools/zwrt_zte/zwrt_integration")
+    if not os.path.isdir(integ_dir):
+        return
+
+    zz_p = os.path.join(integ_dir, "target/linux/zte/image/boards/zz-uboot-zte.mk")
+    if os.path.isdir(os.path.dirname(zz_p)):
+        zz_lines = [
+            "# SPDX-License-Identifier: GPL-2.0-only",
+            "# Auto-generated by tools/zwrt_zte/zwrt_dts_to_uboot.py.",
+            "# Attaches BOTH production U-Boot and paired per-board PROBE-RO image to every supported PON ONU.",
+            "",
+            "define ZteAttachUbootPkg",
+            "ifneq ($$(origin Device/$(1)),undefined)",
+            "Device/$(1) += $$(newline)  DEVICE_PACKAGES += u-boot-$(2) u-boot-$(2)_probe zwrt-bootctl$$(newline)",
+            "endif",
+            "endef",
+            "",
+        ]
+        for b in boards:
+            zz_lines.append(f"$(eval $(call ZteAttachUbootPkg,{b['openwrt_device']},{b['target_name']}))")
+        zz_lines.append("")
+        open(zz_p, "w", encoding="utf-8").write("\n".join(zz_lines))
+
+    ub_mk_p = os.path.join(integ_dir, "package/boot/uboot-zte/Makefile")
+    if os.path.isfile(ub_mk_p):
+        orig_mk = open(ub_mk_p, "r", encoding="utf-8").read()
+        anchor = "UBOOT_ZTE_DTS_DIR :="
+        header_end = "define U-Boot/Default\n  BUILD_TARGET:=zte\n  BUILD_SUBTARGET:=zx279133\n  UBOOT_IMAGE:=u-boot.uimg\nendef\n"
+        if header_end in orig_mk and anchor in orig_mk:
+            prefix = orig_mk.split(header_end, 1)[0] + header_end + "\n"
+            suffix = anchor + orig_mk.split(anchor, 1)[1]
+            defs = []
+            tlist = []
+            for b in boards:
+                soc_low = b["soc"].lower()
+                defs.append(
+                    f"""define U-Boot/{b['target_name']}
+  NAME:={b['model']} ({b['soc']})
+  UBOOT_CONFIG:={b['target_name']}
+  UBOOT_SHORT_SLUG:={b['slug']}
+  UBOOT_SOC:={soc_low}
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-{b['slug']}
+  BUILD_DEVICES:={b['openwrt_device']}
+endef
+define U-Boot/{b['probe_target_name']}
+  NAME:={b['model']} ({b['soc']}) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:={b['probe_target_name']}
+  UBOOT_SHORT_SLUG:={b['slug']}-probe-ro
+  UBOOT_SOC:={soc_low}
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-{b['slug']}-probe
+  BUILD_DEVICES:={b['openwrt_device']}
+endef"""
+                )
+                tlist.extend([b["target_name"], b["probe_target_name"]])
+            for pb in probe_boards:
+                soc_low = pb["soc"].lower()
+                defs.append(
+                    f"""define U-Boot/{pb['target_name']}
+  NAME:={pb['model']}
+  UBOOT_CONFIG:={pb['target_name']}
+  UBOOT_SHORT_SLUG:={pb['probe_uimg_stem']}
+  UBOOT_SOC:={soc_low}
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-{pb['slug']}
+  DEFAULT:=y if TARGET_zte
+endef"""
+                )
+                tlist.append(pb["target_name"])
+            targets_block = "UBOOT_TARGETS := \\\n\t" + " \\\n\t".join(tlist) + "\n\n"
+            open(ub_mk_p, "w", encoding="utf-8").write(prefix + "\n".join(defs) + "\n\n" + targets_block + suffix)
+
+
 def main():
-    ap = argparse.ArgumentParser(description="Auto-generate U-Boot v2026.10 board profiles from ZWRT DTS")
+    ap = argparse.ArgumentParser(description="Auto-generate decoupled U-Boot v2026.10 board profiles from ZWRT DTS")
     ap.add_argument("--uboot-root", default=".", help="Path to U-Boot v2026.10 source root")
     ap.add_argument("--dts-dir", default=None, help="Directory containing ZWRT .dts/.dtsi files")
+    ap.add_argument("--overrides-dir", default=None, help="Directory containing optional <slug>.json overrides")
     args = ap.parse_args()
 
     uboot_root = os.path.abspath(args.uboot_root)
     dts_dir = os.path.abspath(args.dts_dir or os.path.join(uboot_root, "tools/zwrt_zte/dts"))
+    overrides_dir = os.path.abspath(args.overrides_dir or os.path.join(uboot_root, "tools/zwrt_zte/overrides"))
     inc_dirs = [
         dts_dir,
         os.path.join(uboot_root, "tools/zwrt_zte/include"),
         os.path.join(uboot_root, "dts/upstream/include"),
     ]
 
+    # Pre-scan model names to disambiguate multi-vendor model collisions (e.g. cmdc vs zte hx5-fm1pro)
+    model_vendors = {}
+    dts_files = sorted(fn for fn in os.listdir(dts_dir) if fn.endswith(".dts"))
+    for fn in dts_files:
+        m = re.match(r"^(zx27913[23])-([a-z0-9]+)-([a-z0-9-]+)\.dts$", fn)
+        if m and m.group(2) != "sr1010":
+            mslug = m.group(3).replace("-", "_")
+            model_vendors.setdefault(mslug, set()).add(m.group(2))
+    colliding_models = {ms for ms, vs in model_vendors.items() if len(vs) > 1}
+
     parsed_by_slug = {}
-    for fn in sorted(os.listdir(dts_dir)):
-        if fn.endswith(".dts") and "-zte-" in fn:
-            info = parse_one_board(os.path.join(dts_dir, fn), inc_dirs)
-            parsed_by_slug[info["slug"]] = info
+    skipped_dts = []
+    for fn in dts_files:
+        info = parse_one_board(os.path.join(dts_dir, fn), inc_dirs, colliding_models, overrides_dir)
+        if info is None:
+            skipped_dts.append(fn)
+            continue
+        parsed_by_slug[info["slug"]] = info
 
     boards = []
     for slug in BOARD_ORDER:
@@ -1015,16 +1365,24 @@ def main():
     probe_boards = [make_probe_board(0), make_probe_board(1)]
     all_targets = boards + probe_boards
     if not boards:
-        print("ERROR: No ZWRT ZTE .dts files found in", dts_dir, file=sys.stderr)
+        print("ERROR: No ZWRT PON ONU .dts files found in", dts_dir, file=sys.stderr)
         sys.exit(1)
 
-    # 1. Write zwrt_board_profiles.h & Kconfig
-    prof_p = os.path.join(uboot_root, "board/zte/zx27913x/zwrt_board_profiles.h")
-    kcfg_p = os.path.join(uboot_root, "board/zte/zx27913x/Kconfig")
-    open(prof_p, "w", encoding="utf-8").write(emit_profiles_header(all_targets))
-    open(kcfg_p, "w", encoding="utf-8").write(emit_kconfig(all_targets))
+    # 1. Write decoupled per-board profiles/<slug>.h + profiles/select.h + common zwrt_board_profiles.h + Kconfig.boards
+    prof_dir = os.path.join(uboot_root, "board/zte/zx27913x/profiles")
+    os.makedirs(prof_dir, exist_ok=True)
+    for b in all_targets:
+        open(os.path.join(prof_dir, f"{b['slug']}.h"), "w", encoding="utf-8").write(emit_one_profile_header(b))
+    open(os.path.join(prof_dir, "select.h"), "w", encoding="utf-8").write(emit_profiles_select(all_targets))
+    open(os.path.join(uboot_root, "board/zte/zx27913x/zwrt_board_profiles.h"), "w", encoding="utf-8").write(
+        emit_profiles_common()
+    )
+    open(os.path.join(uboot_root, "board/zte/zx27913x/Kconfig.boards"), "w", encoding="utf-8").write(
+        emit_kconfig_boards(all_targets)
+    )
+    open(os.path.join(uboot_root, "board/zte/zx27913x/Kconfig"), "w", encoding="utf-8").write(emit_kconfig_main())
 
-    # 2. Write U-Boot DTS files & update arch/arm/dts/Makefile
+    # 2. Write U-Boot DTS files & update arch/arm/dts/Makefile (cleaning obsolete CONFIG_TARGET_ZTE_G7615AV5)
     dtb_names = []
     for b in all_targets:
         ub_dts_p = os.path.join(uboot_root, "arch/arm/dts", f"{b['uboot_dts_stem']}.dts")
@@ -1033,15 +1391,24 @@ def main():
 
     mk_p = os.path.join(uboot_root, "arch/arm/dts/Makefile")
     mk_txt = open(mk_p, "r", encoding="utf-8").read()
-    mk_lines = [ln for ln in mk_txt.splitlines() if "CONFIG_TARGET_ZTE_ZX27913X" not in ln]
+    mk_txt = re.sub(
+        r"\ndtb-\$\(CONFIG_TARGET_ZTE_G7615AV5\)\s*\+=[^\n]*(?:\n\s+[^\n]*\.dtb)*\n?",
+        "\n",
+        mk_txt,
+    )
+    mk_lines = [
+        ln
+        for ln in mk_txt.splitlines()
+        if "CONFIG_TARGET_ZTE_ZX27913X" not in ln and "CONFIG_TARGET_ZTE_G7615AV5" not in ln
+    ]
+    while mk_lines and mk_lines[-1] == "":
+        mk_lines.pop()
+    mk_lines.append("")
     for dn in dtb_names:
         mk_lines.append(f"dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += {dn}")
     open(mk_p, "w", encoding="utf-8").write("\n".join(mk_lines) + "\n")
 
-    # 3. Write all 26 configs/zte_*_defconfig files:
-    #    - 12 production configs: zte_<slug>_defconfig
-    #    - 12 per-board PROBE-RO configs: zte_<slug>_probe_defconfig
-    #    -  2 generic unknown-PCB PROBE-RO configs: zte_zx279133_probe_defconfig & zte_zx279132_probe_defconfig
+    # 3. Write all configs/zte_*_defconfig files (production + per-board PROBE-RO + 2 generic PROBE-RO)
     for b in boards:
         prod_p = os.path.join(uboot_root, "configs", f"zte_{b['slug']}_defconfig")
         prb_p = os.path.join(uboot_root, "configs", f"zte_{b['slug']}_probe_defconfig")
@@ -1051,7 +1418,7 @@ def main():
         cfg_p = os.path.join(uboot_root, "configs", f"zte_{pb['slug']}_defconfig")
         open(cfg_p, "w", encoding="utf-8").write(emit_defconfig(pb, force_probe=True))
 
-    # 4. Write machine-readable JSON manifest
+    # 4. Write machine-readable JSON manifest & sync OpenWrt integration Makefiles
     per_board_probes = [
         {
             "slug": f"{b['slug']}_probe",
@@ -1075,22 +1442,30 @@ def main():
                 "per_board_probe_targets": per_board_probes,
                 "generic_probe_targets": probe_boards,
                 "probe_targets": per_board_probes + probe_boards,
+                "skipped_non_onu_routers": skipped_dts,
             },
             indent=2,
             ensure_ascii=False,
         )
         + "\n"
     )
+    sync_openwrt_integration(uboot_root, boards, probe_boards)
 
     print(
-        f"[zwrt_dts_to_uboot] Generated {len(boards)} production + {len(boards)} per-board PROBE-RO + "
-        f"{len(probe_boards)} generic PROBE-RO targets ({len(boards) * 2 + len(probe_boards)} defconfigs):"
+        f"[zwrt_dts_to_uboot] Generated {len(boards)} decoupled board profiles in board/zte/zx27913x/profiles/ "
+        f"({len(boards)} production + {len(boards)} per-board PROBE-RO + {len(probe_boards)} generic PROBE-RO = "
+        f"{len(boards) * 2 + len(probe_boards)} defconfigs; skipped non-ONU 1M routers: {skipped_dts}):"
     )
     for b in boards:
-        tier = "Tier2-132-XMAC1" if b["is_zx279132"] else ("Tier1A-133+ZX201" if b["has_zx279201"] else "Tier1B-133-Direct")
+        tier = (
+            "Tier2-132-XMAC1"
+            if b["is_zx279132"]
+            else ("Tier1C-133-4xGE" if not b["has_ext_lan1"] else ("Tier1A-133+ZX201" if b["has_zx279201"] else "Tier1B-133-Direct"))
+        )
         print(
-            f"  - {b['target_name']:16s} | {tier:17s} | {b['model']:19s} | "
-            f"fence=[0x{b['fence_start']:08x}..0x{b['fence_end']:08x}) hole=0x{b['ro_hole_start']:x} | "
+            f"  - {b['target_name']:20s} | {tier:17s} | boot={b['mtd1_size']>>20}M pg={b['nand_page_size']} "
+            f"mdio={b['ext_phy_mdio_bus']}@{b['ext_phy_addr']:x} ge0={b['has_ge_port0']} | "
+            f"fence=[0x{b['fence_start']:08x}..0x{b['fence_end']:08x}) holes={b['ro_hole_count']} bbt={b['has_dts_tail_bbt']} | "
             f"rst={b['phy_rst_gpio']} | leds={'SR' if b['led_is_sr'] else len(b['gpio_leds'])} | keys={len(b['keys'])}"
         )
 

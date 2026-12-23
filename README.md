@@ -37,6 +37,11 @@
 
 ## 二、单可执行文件一键安装与设置
 
+> **⚠️ 未验证机型安全红线（必读）**：
+> - **仅「七、支持机型矩阵与验证状态说明」中已标注实机验证通过的机型**建议直接执行 `--flash` 写入闪存。
+> - **所有未经实机证实的机型，请务必优先由具备 TTL 串口的机器按「四、TTL 串口零风险测试教程」进行纯内存加载测试（0 字节写 Flash，断电即恢复）**，确认 Flash 识别、网口/WebUI 与内核引导全部正常后再刷入闪存！
+> - 万一已在未验证机型上刷入且无法进入 WebUI，原厂一阶段 U-Boot 并未被改动任何字节，可按 **「四.5 刷入后无法进入 Web 时的 TTL 原厂 Env 紧急还原教程」** 直接读取安装器自动保存在原厂 Env 中的 `ub_orig_bootcmd` 秒级还原。
+
 安装器 `zwrt-uboot-install-<board>` 是静态链接的 ARM64 ELF 单文件（约 320~390 KiB，内嵌对应机型 `.uimg`，**零外部依赖**，无需 Python / `nandwrite` / `flash_erase`）。
 
 ### 1. 基础刷入流程
@@ -171,6 +176,53 @@ icache flush
 3. 触发模式 B 时，5 秒倒计时后能正常加载并启动 ZWRT Linux 内核；进系统后执行 `ls /proc/device-tree/chosen/` 可看到 `zwrt,uboot-version` 与 `zwrt,warm-cookie`。
 4. 全部正常后再用单文件安装器 `--flash` 持久化写入。
 
+### 5. 刷入后无法进入 Web 时的 TTL 原厂 Env 紧急还原教程
+
+由于安装器**从不修改原厂 Stage-1 / Stage-2 引导代码**，且在安装时已将你机器原本的完整启动命令自动备份在原厂 Env 变量 **`ub_orig_bootcmd`** 中：即便刷入后二段 U-Boot 网口不通、无法进入 WebUI 甚至卡死，只需接上 TTL 串口即可在**原厂一阶段 U-Boot** 下无损还原：
+
+1. **打断第一阶段（原厂）U-Boot 倒计时**
+   - 断电重开，在串口刚打印原厂 `U-Boot 2021.01` / `Hit any key to stop autoboot:` 的**第一时间**（在执行 `NAND read` / `mtd read` 跳入二段 `ZWRT-2026.10` 之前）连续按回车或空格，停在原厂提示符（如 `=>` 或 `ZXIC>`）。
+2. **读取并核对安装器自动保存的原厂 `ub_orig_bootcmd`**
+   ```text
+   printenv ub_orig_bootcmd
+   printenv bootcmd
+   ```
+   串口会直接打印出刷机前保存的完整原厂启动命令（例如 `ub_orig_bootcmd=nand read ...` 或 `mtd read ...; bootm ...`）。
+3. **选择「单次直启系统卸载」或「原厂串口直接永久还原 Env」**
+   - **方法 A（推荐，最稳妥）：单次绕过二段直启 Linux，再用安装器一键卸载**
+     ```text
+     # 不改 Flash，直接执行保存的原厂启动命令进入原有 Linux 系统
+     run ub_orig_bootcmd
+     ```
+     进入系统后（如 OpenWrt 需先 `insmod mtd-rw i_want_a_brick=1`），执行：
+     ```sh
+     /tmp/zwrt-uboot-install-<board> --uninstall
+     # 或用刷机前留底的全量备份精确回滚：
+     /tmp/zwrt-uboot-install-<board> --rollback /tmp/zwrt-boot-backup-*.bin
+     ```
+   - **方法 B（二段与系统均进不去时）：直接在原厂 U-Boot 串口还原 `bootcmd` 并 `saveenv`**
+     ```text
+     # 1) 将 ub_orig_bootcmd 还原回 bootcmd（务必保留双引号，防止含分号 ; 的命令被截断执行！）
+     setenv bootcmd "${ub_orig_bootcmd}"
+
+     # 2) 【必做】先打印核对 bootcmd 已完整恢复为原厂命令、且不为空！
+     #    （若个别旧版原厂 U-Boot 未展开引号内变量，请直接用单引号粘贴第 2 步查到的原文：
+     #     setenv bootcmd '<粘贴 printenv ub_orig_bootcmd 显示的等号后完整内容>'）
+     printenv bootcmd
+
+     # 3) （可选）清理二段链式加载辅助变量
+     setenv ub_boot; setenv ub_a; setenv ub_b; setenv ub_am; setenv ub_bm
+     setenv ub_ra; setenv ub_rb; setenv ub_ma; setenv ub_mb
+     setenv ub_v; setenv ub_l; setenv ub_go; setenv ub_orig_bootcmd
+
+     # 4) 再次确认 printenv bootcmd 无误后写回原厂 Env 并重启，即彻底恢复原厂引导
+     printenv bootcmd
+     saveenv
+     reset
+     ```
+   - **方法 C（终极兜底）：原厂 U-Boot 下通过 TFTP 刷回备份镜像中的原厂 Env 扇区**
+     若刷机前已将 `/tmp/zwrt-boot-backup-*.bin` 留底到电脑 TFTP 目录，也可在原厂 U-Boot 下 `tftpboot 0x89200000 zwrt-boot-backup.bin`，对照第一节布局表仅将原厂 Env 区间（`3m` 布局：`0x89480000 -> Flash 0x280000` 长度 `0x20000`；`2m-512k` 布局：`0x89380000 -> Flash 0x180000` 长度 `0x80000`；`2m` 布局：`0x89380000 -> Flash 0x180000` 长度 `0x20000`）擦写还原。
+
 ---
 
 ## 五、从源码编译
@@ -208,13 +260,147 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py out/u-boot-zwrt-*.uimg
 
 ---
 
-## 六、验证状态说明
+## 六、新机型适配完整教程（从未知单板盲探到正式安装器）
 
-- **已实机验证**：
-  - `ZTE ZXHN G7615AV5`（`ZX279133` + SPI-NAND + `3m` 布局 + ZX279201 2.5G + 3×1G + 原厂 `U-Boot V3.0.6P1N14`）：单文件安装器刷写、按键/远程打断、自定义恢复 IP（`zwrtip`）、2.5G/1G 全网口 HTTP/DHCP/Telnet 与正常链式引导 Linux 全通过。
-  - `ZTE ZXHN F7005MV3`（`ZX279133` + SPI-NAND + `3m` 布局 + 直连 2.5G + 3×1G）：单文件安装器刷写、WebUI Failsafe 恢复、网络与正常引导 Linux 全通过。
-  - `Star SG350H`（`ZX279133` + 256 MiB Kioxia Denali 并行 NAND + `2m-512k` 布局 + `MDIO1 GPY211C@0x7` 2.5G + 3×1G）：单文件安装器刷写、`Reset` 键 / TTL 串口打断、2.5G LAN1 与千兆 LAN2~4 全通、`zwrtip`/WebUI 双槽更新持久化、PSCI Stage-2 捕获与正常引导 Linux 全通过。
-- **已完成离线真实备份仿真、待更多真机反馈**：
-  - `G7615 V1`（`ZX279132`）、`G7615 V2`、`F7615MV3`、`G7715V5` 及其他 `configs/zte_*_defconfig` 机型
+仓库已将所有单板参数与核心驱动彻底解耦为 **`board/zte/zx27913x/profiles/<slug>.h` 一机一档** + **`tools/zwrt_zte/overrides/<slug>.json` 可选覆盖** 架构。适配一台全新的 `ZX279133` 或 `ZX279132` 光猫无需改动任何核心驱动 C 代码，按以下五步即可零风险完成。
 
-欢迎先使用 `*_probe` 与 TTL 纯内存方式试跑并提交反馈！
+### 第 1 步：准入检查与原厂信息留底（必做）
+1. **确认是否属于 `2m` / `3m` 链式加载机型**：
+   - 在原厂系统或原厂 U-Boot 中查看首个引导分区（`u-boot` / `boot`，通常为 `mtd0` 或 `mtd1`）大小：
+     - **`0x00300000`（3 MiB）** 或 **`0x00200000`（2 MiB）**：**完全支持**本方案尾部双槽链式加载。
+     - **`0x00100000`（1 MiB）**（如 `SR1010` / `SR7420` 纯路由器）：无尾部双槽空间，**不适用**本链式加载方案（生成器会自动跳过）。
+2. **留底原厂引导分区与分区表**：
+   - 在原厂 Linux / Telnet 下先完整导出引导分区、`mtdparts` 与原厂 FDT 到电脑妥善保存：
+     ```sh
+     cat /proc/mtd
+     dd if=/dev/mtd0 of=/tmp/mtd0_boot_backup.bin
+     # 若存在 /sys/firmware/fdt 一并导出：
+     [ -e /sys/firmware/fdt ] && cp /sys/firmware/fdt /tmp/stock_fdt.dtb
+     ```
+
+### 第 2 步：未知单板 TTL 纯内存零风险盲探（尚无 Linux DTS 时）
+如果这台新机器还没有现成 OpenWrt / ZWRT `.dts`，先通过 TTL 串口把 **100% 物理写锁死的通用只读探针** 加载到内存运行（**0 字节写 Flash，断电即恢复**）：
+
+1. **在原厂 U-Boot 串口按任意键中断，TFTP 加载通用探针**：
+   ```text
+   setenv ipaddr 192.168.1.1; setenv serverip 192.168.1.100
+   # ZX279133 机型加载 u-boot-zwrt-zx279133_probe.uimg；ZX279132 加载 u-boot-zwrt-zx279132_probe.uimg
+   tftpboot 0x81000000 u-boot-zwrt-zx279133_probe.uimg
+
+   # 新版原厂 U-Boot (V3.0.6+)：
+   bootm start 0x81000000; bootm loados; bootm go
+   # 若报子命令不支持（旧版 U-Boot V2.0.x，跳过 0x40 字节 uImage 头直跳）：
+   go 0x81000040
+   ```
+2. **在探针 CLI 下采集全量硬件指纹**：
+   ```text
+   zwrtprobe          # 一键输出 SoC、Boot Strap(SPI-NAND/Denali)、原厂 Pinctrl 快照、原厂 FDT、PSCI Stage-2、MDIO0/1 扫描与 ZX279201 探测报告
+   zwrtnet            # 查看 2.5G LAN1 (Direct-SoC / ZX279201) 与片内千兆 (0x0a..0x0d) 链路及 SerDes/XPCS 寄存器
+   zwrtnand info      # 查看闪存型号、JEDEC ID、页/块几何与尾块 BBT
+   zwrtkey            # 按住面板 Reset / WPS / WiFi 键实时定位按键 GPIO 编号与高低有效极性
+   zwrtled            # 测试面板 GPIO LED 或 74HC595 移位寄存器灯位
+   ```
+   > 采集到的串口日志可直接喂给 `python3 tools/zwrt_zte/parse_zwrtprobe_log.py <串口日志.txt>` 辅助核对引脚复用、MDIO 总线及分区参数。
+
+### 第 3 步：生成分离式单板配置（支持 DTS 自动生成与纯手写两种方式）
+
+#### 方式 A：从 ZWRT / OpenWrt `.dts` 一键生成（推荐）
+1. **放入设备树文件**：
+   将新机型的 `.dts`（命名格式 `zx279133-<vendor>-<model>.dts` 或 `zx279132-<vendor>-<model>.dts`，例如 `zx279133-star-sg651h.dts`）放入 `tools/zwrt_zte/dts/`。
+   - 若多个厂商存在同名后缀（如 `cmdc-hx5-fm1pro` 与 `zte-hx5-fm1pro`），生成器会自动附加厂商前缀消歧（`cmdc_hx5_fm1pro` / `zte_hx5_fm1pro`）。
+2. **（按需）添加单板特例覆盖 `tools/zwrt_zte/overrides/<slug>.json`**：
+   绝大多数硬件特征（SPI-NAND vs Denali、`2m`/`3m` 引导分区、`mtd-concat` 分段 UBI、`MDIO0`/`MDIO1` 外置 PHY 地址及复位 GPIO、第 4 路片内千兆 `SMAC0 phy@0x0a`、多段 RO 空洞围栏、`74HC595` 灯板等）均由生成器编译二进制 FDT 自动识别。仅当存在 Linux DTS 无法体现的原厂 U-Boot 特例时，才需新建 `tools/zwrt_zte/overrides/<slug>.json`：
+
+   | 可选覆盖字段 | 类型 / 示例 | 用途说明 |
+   | --- | --- | --- |
+   | `stock_env_size` | `524288`（512 KiB） | 显式标注已知 `2m-512k` 原厂 Env 大小（如 `sg350h.json`；未设时 `2m` 机型在运行时也会按 `0x180000` 流式 CRC32 自动识别 `512K`/`128K`） |
+   | `nand_page_size` | `4096` | 4 KiB 页 / 256 KiB 擦除块大闪存机型（如 `g100s_17n3.json`，默认自动锁死 `mtd1` 写仅开放纯内存测试） |
+   | `ext_phy_mdio_bus` | `0` / `1` / `255` | 强制指定外置 2.5G PHY 所在 MDIO 总线（`0`=`MDIO0`，`1`=`MDIO1`，`255`=无外置 2.5G PHY） |
+   | `ext_phy_addr` | `1` / `5` / `7` | 强制指定外置 2.5G PHY 的 MDIO 地址 |
+   | `has_ext_lan1` | `1` / `0` | 设为 `0` 时关闭 `CONFIG_ZTE_ZX27913X_LAN1_2G5`（适用于 `g7611v2` 等纯 4×片内千兆机型） |
+   | `phy_rst_gpio` | `16` / `36` / `-1` | 覆盖外置 2.5G PHY 硬件复位 GPIO（注意：**切勿把 `ZX279201` 交换机复位脚误填为 PHY 复位脚**） |
+   | `phy_rst_active_low` | `1` / `0` | 外置 PHY 复位极性（`1`=低电平复位，`0`=高电平复位，如 `sg651h`） |
+   | `phy_rst_release_only` | `1` / `0` | 设为 `1` 时若外置 PHY 已响应则仅释放复位不二次脉冲（如 `g7615.json`） |
+   | `has_dts_tail_bbt` | `1` / `0` | 覆盖闪存尾部是否存在原厂 NAND BBT（尾部为 `GN25L95_datas` 光模块校准区时应为 `0`） |
+   | `openwrt_device` | `"skyworth_sk-d849n-cu"` | 对齐 OpenWrt `target/linux/zte/image/boards/` 中的 `Device/<name>` 名称 |
+
+3. **执行一键生成**：
+   ```bash
+   python3 tools/zwrt_zte/zwrt_dts_to_uboot.py --uboot-root .
+   ```
+   自动生成并同步以下分离文件（核心驱动与其他单板文件 **0 改动**）：
+   - `board/zte/zx27913x/profiles/<slug>.h`（该机型独立硬件档案）与 `profiles/select.h`、`Kconfig.boards`
+   - `arch/arm/dts/<soc>-<vendor>-<model>-uboot.dts` 与 `arch/arm/dts/Makefile`
+   - `configs/zte_<slug>_defconfig`（正式版）与 `configs/zte_<slug>_probe_defconfig`（单板只读探针版）
+   - `tools/zwrt_zte/zwrt_boards_manifest.json` 及 `tools/zwrt_zte/zwrt_integration/` OpenWrt 集成包清单
+
+#### 方式 B：无 Linux DTS 时纯手写独立单板档案
+若暂不编写完整 Linux DTS，可直接复制最接近的 `board/zte/zx27913x/profiles/<参考机型>.h` 为 `profiles/<new_slug>.h`，按第 2 步 `zwrtprobe` 结果修改 `BOARD_MTD1_SIZE`、`BOARD_EXT_PHY_MDIO_BUS`、`BOARD_EXT_PHY_ADDR`、`BOARD_HAS_ZX279201`、`BOARD_RESET_KEY_GPIO`、`BOARD_FENCE_START`、`BOARD_DTS_FENCE_END`、`BOARD_USER_PART_ITEMS` 与 `BOARD_RO_PART_ITEMS`，并在 `Kconfig.boards`、`profiles/select.h` 与 `configs/zte_<new_slug>_defconfig` 中注册即可（未显式定义的可选宏均由 `zwrt_board_profiles.h` 提供安全默认值）。
+
+### 第 4 步：编译新机型固件、安装器与主机防砖回归测试
+```bash
+SLUG=<你的新机型slug>
+export CROSS_COMPILE=/path/to/aarch64-openwrt-linux-musl-
+
+# 1) 先编单板只读探针版（100% 锁死 Flash 写操作）与正式版
+for t in "${SLUG}_probe" "${SLUG}"; do
+  make O="out/build_${t}" "zte_${t}_defconfig"
+  make O="out/build_${t}" -j$(nproc) u-boot.bin
+  "out/build_${t}/tools/mkimage" -A arm64 -O u-boot -T standalone -C none \
+    -a 0x81000000 -e 0x81000000 -n "ZWRT-2026.10-${t}" \
+    -d "out/build_${t}/u-boot.bin" "out/u-boot-zwrt-${t}.uimg"
+done
+
+# 2) 打包零依赖静态 ARM64 单文件安装器（自动从 manifest 读取 SoC 与 compatible 防错刷）
+./tools/zwrt_zte/build_installer.sh --board "${SLUG}" \
+  "out/u-boot-zwrt-${SLUG}.uimg" \
+  "out/zwrt-uboot-install-${SLUG}"
+
+# 3) 【必跑】执行主机仿真回归测试（校验 .uimg 体积 <= 256 KiB、头部 CRC 与安装器 6 重门禁）
+python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
+```
+
+### 第 5 步：真机五步渐进式安全验收（严禁跳过纯内存阶段直接刷 Flash！）
+1. **阶段 1 — 纯内存跑正式版 `.uimg` 验外设与打断（0 写入）**：
+   - 原厂 U-Boot 下 `tftpboot 0x81000000 u-boot-zwrt-<slug>.uimg` 并跳转启动：
+   - 核对串口打印的 **NAND 容量/ECC/围栏区间 `[BOARD_FENCE_START..fence_end)`** 与 **PSCI Stage-2 SRAM `VERIFIED`**；
+   - 测试 **5 秒红灯闪烁窗口内按实体 `Reset` 键** 及 **TTL 串口按回车 / `Ctrl-C`** 能否可靠打断进入 Web Failsafe / CLI；
+   - 依次插线测试 **2.5G LAN1 与全部千兆 LAN 口** `ping 192.168.1.1` 及浏览器打开 `http://192.168.1.1`。
+2. **阶段 2 — 纯内存测试 `zwrtboot auto` 引导 Linux（0 写入）**：
+   - 在二段 CLI 执行 `zwrtboot auto`（或在 WebUI 上传 OpenWrt `initramfs` 选 **「0写入内存直启」**），确认能正常引导 Linux 且多核 SMP（PSCI）与 MTD 分区挂载全部正常。
+3. **阶段 3 — 安装器 `--check` 只读体检（0 写入）**：
+   - 将 `zwrt-uboot-install-<slug>` 传入系统 `/tmp`，执行 `/tmp/zwrt-uboot-install-<slug> --check`，确认自动识别出的 `3m` / `2m` / `2m-512k` 布局、Stage-1/Stage-2 边界、Slot A/B 空闲区与原厂 Env CRC32 全部 `PASS`。
+4. **阶段 4 — 正式刷入双槽并验证冷启动与 `zwrtip`**：
+   - 将刷机备份 `/tmp/zwrt-boot-backup-*.bin` 拷回电脑留底后执行 `--flash`；断电冷启动确认自动链式进入二段并引导系统，同时在二段测试 `zwrtip 192.168.0.1`（或 WebUI 双槽 `B+A` 自更新）正常落盘。
+5. **常见硬件踩坑速查**：
+   - **2.5G 通但全部千兆口断网（`ge_bmsr=0x0`）**：外置 2.5G PHY 实际挂在 `MDIO1`（`p2-0/p2-1`），误将 `BOARD_EXT_PHY_MDIO_BUS` 配成了 `0` 导致外部 `mdio0_pins` 干扰片内 GEPHY 总线；改为 `MDIO1`（`1U`）即解。
+   - **插电按住 `Reset` 键无法进 Failsafe**：核对按键是否为 `GPIO 0` 且该板并非 `74HC595` 移位寄存器灯板（`BOARD_LED_IS_SR=0`），确保 `BOARD_RESET_KEY_GPIO` 正确设为 `0`。
+   - **`zwrtip` 报 `REFUSED mtd1 slot write`**：说明现场 `mtd1` 原厂 Stage-2 尾部越过 `Slot A` 或 `0x180000`/`0x280000` 原厂 Env CRC32 与标准布局不符，安全门禁已自动拦截防砖，请先导出 `mtd0/mtd1` 镜像核查实际偏移，切勿强行绕过门禁。
+
+欢迎验证通过后提交 PR（附上 `profiles/<slug>.h` / `.dts` 与真机串口启动日志），将机型移入下方「已实机完整验证」列表！
+
+---
+
+## 七、支持机型矩阵与验证状态说明（共 29 款 PON ONU + 2 款通用探针 = 60 个构建目标）
+
+- **✅ 已实机完整验证（可直接使用单文件安装器 `--flash`）**：
+  - `ZTE ZXHN G7615AV5`（`zte_g7615av5`：`ZX279133` + SPI-NAND + `3m` + `ZX279201` + `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、按键/远程打断、`zwrtip`、2.5G/1G 全网口 HTTP/DHCP/Telnet 与正常链式引导 Linux 全通过。
+  - `ZTE ZXHN F7005MV3`（`zte_f7005mv3`：`ZX279133` + SPI-NAND + `3m` + 直连 `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、WebUI Failsafe 恢复、网络与正常引导 Linux 全通过。
+  - `Star SG350H`（`zte_sg350h`：`ZX279133` + 256 MiB Kioxia Denali 并行 NAND + `2m-512k` + `MDIO1 GPY211C@7` 2.5G + 3×1G + `mtd-concat`）：单文件安装器刷写、`Reset` 键 / TTL 串口打断、2.5G LAN1 与千兆 LAN2~4 全通、`zwrtip`/WebUI 双槽更新持久化、PSCI Stage-2 捕获与正常引导 Linux 全通过。
+
+- **🧪 已按同族硬件推演适配并通过编译/宿主仿真，待真机 TTL 内存首测反馈**：
+  > **⚠️ 未经实机证实的机器请务必优先由有 TTL 串口的条件按「四、TTL 串口零风险测试教程」执行 `tftpboot 0x81000000` 纯内存测试（0 字节写 Flash）**，确认 Flash 识别、全网口/WebUI 与引导 Linux 均正常后再执行 `--flash`；若已刷入但无法进 Web，按 **「四.5」** 在原厂 U-Boot TTL 读取 `ub_orig_bootcmd` 即可秒级还原。
+  - **中兴 ZTE `ZX279133` `3m` 系列（11 款）**：
+    - `ZX279201` 架构：`zte_g7615v2`（G7615V2）、`zte_g7715v5`（G7715V5）、`zte_g7606v6`（G7606V6）、`zte_g7611v2`（G7611V2，4×片内千兆 `0x0a..0x0d`）、`zte_g100s_17n3`（G100S-17N3，512 MiB 4K 页 / 256K 块 + 独立 `u-boot-env`，默认锁死 `mtd1` 写操作仅开放 TTL 纯内存测试）
+    - 直连 2.5G XMAC0 架构：`zte_f7005tv3`、`zte_f7015mv3`、`zte_f7015tv3`、`zte_f7015uv3b`、`zte_f7615mv3`、`zte_f7615mv30`、`zte_f7615uv3b`
+  - **星网锐捷 Star-net `ZX279133` `2m` 系列（2 款，运行时自动识别 `2m-512k`/`2m-128k` 原厂 Env + 双段 RO 空洞保护）**：
+    - `zte_sg651h`（SG651H：SPI-NAND + `MDIO1 YT8821@5` 高有效复位 + `ubi-part0/1`）、`zte_sg659hz`（SG659HZ：SPI-NAND + `MDIO1 YT8821@5` C22/C45 低有效复位 + `ubiconcat0..2`）
+  - **中国移动 CMCC / CMDC `ZX279133` `2m` 系列（3 款，支持 Denali 并行 NAND / 双 Strap 自适应）**：
+    - `zte_fxm6000`（CMCC FXM6000：Denali NAND + `ZX279201` + `MDIO1 YT8821@5`）、`zte_dcmg150`（CMDC DCMG150：Denali NAND + `ZX279201` + `MDIO1 YT8821@5`）、`zte_hx5_9salite`（CMDC HX5-9saLite：Denali/SPI-NAND 双 Strap 自适应 + 直连 `MDIO1 RTL8221B@5`）
+  - **创维 Skyworth `ZX279133` `2m` 系列（5 款，SPI-NAND + 直连 `MDIO1 RTL8221B@5`）**：
+    - `zte_d849n_cu`（SK-D849N-CU）、`zte_sk_d840l`（SK-D840L）、`zte_sk_d840n`（SK-D840N）、`zte_sk_d841n`（SK-D841N）、`zte_sk_d847n`（SK-D847N）
+  - **`ZX279132` `3m` 系列（4 款，SPI-NAND + 直连 XMAC1 `MDIO0 RTL8221B@1`）**：
+    - `zte_g7615`（ZTE G7615 V1）、`zte_g7615a`（ZTE G7615A，`74HC595` 移位寄存器灯板）、`zte_cmdc_hx5_fm1pro`（CMDC HX5-FM1Pro 双 UBI）、`zte_zte_hx5_fm1pro`（ZTE HX5-FM1Pro 单 UBI）
+  - **未知单板通用只读探针（2 款，100% 物理写锁死）**：`zte_zx279133_probe`、`zte_zx279132_probe`
+
+欢迎有 TTL 条件的设备先使用 `*_probe` 或正式 `.uimg` 纯内存方式试跑并提交反馈！

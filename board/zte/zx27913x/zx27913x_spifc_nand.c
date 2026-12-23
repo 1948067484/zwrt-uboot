@@ -104,6 +104,7 @@ static const struct zx_spinand_chip_entry g_chip_table[] = {
 	{ 0xef, 0xba, 0x23, 1, 512, 128, 1, 0, 0x00, "W25N04KW" },
 	{ 0xc8, 0xd4, 0x00, 0, 512, 128, 1, 0, 0x00, "GD5F4GQ4UE" },
 	{ 0xc8, 0x95, 0x00, 0, 512, 128, 1, 0, 0x00, "GD5F4GM8UE" },
+	{ 0xc9, 0xd4, 0x00, 0, 512, 256, 2, 0, 0x00, "HYF4GQ4UAACBE" },
 	{ 0xcd, 0x73, 0x00, 0, 512, 128, 1, 4, 0x00, "F35SQA004G" },
 	{ 0xe5, 0x73, 0x00, 0, 512, 128, 1, 0, 0x00, "DS35Q4GA" },
 	{ 0x2c, 0x34, 0x00, 0, 512, 128, 2, 1, 0x00, "MT29F4G01ABAGD" },
@@ -180,6 +181,129 @@ u32 zx_spifc_fence_end(void)
 	return g_info.fence_end ? g_info.fence_end : BOARD_DTS_FENCE_END;
 }
 
+#if !IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION) && (BOARD_RO_PART_COUNT > 0U)
+static const struct zwrt_part_desc g_fence_ro_parts[BOARD_RO_PART_COUNT] = {
+	BOARD_RO_PART_ITEMS
+};
+
+static bool zx_range_hits_ro_part(u32 flash_off, u32 len)
+{
+	u32 end = flash_off + len;
+	u32 i;
+
+	for (i = 0; i < BOARD_RO_PART_COUNT; i++) {
+		u32 ro_off = g_fence_ro_parts[i].offset;
+		u32 ro_end = ro_off + g_fence_ro_parts[i].size;
+
+		if (!g_fence_ro_parts[i].size)
+			continue;
+		if (flash_off < ro_end && end > ro_off)
+			return true;
+	}
+	return false;
+}
+#else
+static inline bool zx_range_hits_ro_part(u32 flash_off, u32 len)
+{
+	(void)flash_off; (void)len;
+	return false;
+}
+#endif
+
+#if BOARD_MTD1_SIZE == 0x00200000U
+static bool g_2m_env_probed;
+static bool g_2m_layout_ok;
+static u32  g_2m_slot_a_off  = (BOARD_STOCK_ENV_SIZE == 0x00080000U) ? 0x000e0000U : 0x00100000U;
+static u32  g_2m_slot_b_off  = (BOARD_STOCK_ENV_SIZE == 0x00080000U) ? 0x00120000U : 0x00140000U;
+static u32  g_2m_cfg_off     = (BOARD_STOCK_ENV_SIZE == 0x00080000U) ? 0x00160000U : 0x001a0000U;
+static u32  g_2m_cfg_size    = (BOARD_STOCK_ENV_SIZE == 0x00080000U) ? 0x00020000U : 0x00060000U;
+static u32  g_2m_env_size    = BOARD_STOCK_ENV_SIZE;
+
+static void zx_ensure_2m_env_probed(void)
+{
+	u8 pg[SPINAND_PAGE_SIZE];
+	u32 blk = 0x00180000U / SPINAND_BLK_SIZE;
+	u32 end_blk = 0x00200000U / SPINAND_BLK_SIZE;
+	u32 done = 0, scrc = 0, run_crc = 0;
+	u32 crc_64k = 0, crc_128k = 0, crc_256k = 0, crc_512k = 0;
+	bool has_eq = false, got_64k = false, got_128k = false, got_256k = false, got_512k = false;
+
+	if (g_2m_env_probed)
+		return;
+	if (!g_info.initialized && zx_spifc_init())
+		return;
+	g_2m_env_probed = true;
+	g_2m_layout_ok  = false;
+
+	for (; blk < end_blk && done < 0x00080000U; blk++) {
+		u32 p;
+
+		if (zx_spifc_block_is_bad(blk))
+			continue;
+		for (p = 0; p < SPINAND_PAGES_PER_BLK && done < 0x00080000U; p++) {
+			u8 ecc = 0;
+
+			if (zx_spifc_read_page_raw(blk * SPINAND_PAGES_PER_BLK + p,
+						   pg, 0, SPINAND_PAGE_SIZE, &ecc) || ecc == 2)
+				return;
+			if (done == 0U) {
+				u32 k;
+
+				scrc = le32_to_cpup((const __le32 *)pg);
+				for (k = 4U; k < 260U && k < SPINAND_PAGE_SIZE; k++) {
+					if (pg[k] == '=') {
+						has_eq = true;
+						break;
+					}
+					if (pg[k] == 0 && k + 1U < SPINAND_PAGE_SIZE && pg[k + 1U] == 0)
+						break;
+				}
+				if (!has_eq)
+					return;
+				run_crc = crc32(0, pg + 4, SPINAND_PAGE_SIZE - 4U);
+			} else {
+				run_crc = crc32(run_crc, pg, SPINAND_PAGE_SIZE);
+			}
+			done += SPINAND_PAGE_SIZE;
+			if (done == 0x00010000U) { crc_64k  = run_crc; got_64k  = true; }
+			if (done == 0x00020000U) { crc_128k = run_crc; got_128k = true; }
+			if (done == 0x00040000U) { crc_256k = run_crc; got_256k = true; }
+			if (done == 0x00080000U) { crc_512k = run_crc; got_512k = true; }
+		}
+	}
+
+	if (got_512k && crc_512k == scrc) {
+		g_2m_slot_a_off = 0x000e0000U;
+		g_2m_slot_b_off = 0x00120000U;
+		g_2m_cfg_off    = 0x00160000U;
+		g_2m_cfg_size   = 0x00020000U;
+		g_2m_env_size   = 0x00080000U;
+		g_2m_layout_ok  = true;
+	} else if ((got_128k && crc_128k == scrc) || (got_64k && crc_64k == scrc)) {
+		g_2m_slot_a_off = 0x00100000U;
+		g_2m_slot_b_off = 0x00140000U;
+		g_2m_cfg_off    = 0x001a0000U;
+		g_2m_cfg_size   = 0x00060000U;
+		g_2m_env_size   = (got_128k && crc_128k == scrc) ? 0x00020000U : 0x00010000U;
+		g_2m_layout_ok  = true;
+	} else if (got_256k && crc_256k == scrc) {
+		g_2m_slot_a_off = 0x00100000U;
+		g_2m_slot_b_off = 0x00140000U;
+		g_2m_cfg_off    = 0x001c0000U;
+		g_2m_cfg_size   = 0x00040000U;
+		g_2m_env_size   = 0x00040000U;
+		g_2m_layout_ok  = true;
+	}
+}
+
+u32 zx_mtd1_slot_a_off(void)     { zx_ensure_2m_env_probed(); return g_2m_slot_a_off; }
+u32 zx_mtd1_slot_b_off(void)     { zx_ensure_2m_env_probed(); return g_2m_slot_b_off; }
+u32 zx_mtd1_cfg_pool_off(void)   { zx_ensure_2m_env_probed(); return g_2m_cfg_off; }
+u32 zx_mtd1_cfg_pool_size(void)  { zx_ensure_2m_env_probed(); return g_2m_cfg_size; }
+u32 zx_mtd1_stock_env_size(void) { zx_ensure_2m_env_probed(); return g_2m_env_size; }
+bool zx_mtd1_layout_verified(void) { zx_ensure_2m_env_probed(); return g_2m_layout_ok; }
+#endif
+
 noinline bool zx_spifc_range_is_writable(u32 flash_off, u32 len)
 {
 #if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
@@ -197,6 +321,8 @@ noinline bool zx_spifc_range_is_writable(u32 flash_off, u32 len)
 	if (!(flash_off + len <= BOARD_RO_HOLE_START || flash_off >= BOARD_RO_HOLE_END))
 		return false;
 #endif
+	if (zx_range_hits_ro_part(flash_off, len))
+		return false;
 	return true;
 #endif
 }
@@ -207,9 +333,10 @@ bool zx_nand_page_is_fenced_writable(u32 addr)
 	(void)addr;
 	return false;
 #else
-	bool in_ro_hole = (BOARD_RO_HOLE_END > BOARD_RO_HOLE_START) &&
-			  (addr >= (BOARD_RO_HOLE_START / SPINAND_PAGE_SIZE)) &&
-			  (addr < (BOARD_RO_HOLE_END / SPINAND_PAGE_SIZE));
+	bool in_ro_hole = ((BOARD_RO_HOLE_END > BOARD_RO_HOLE_START) &&
+			   (addr >= (BOARD_RO_HOLE_START / SPINAND_PAGE_SIZE)) &&
+			   (addr < (BOARD_RO_HOLE_END / SPINAND_PAGE_SIZE))) ||
+			  zx_range_hits_ro_part(addr * SPINAND_PAGE_SIZE, SPINAND_PAGE_SIZE);
 	bool in_main_fence = !in_ro_hole &&
 			     (addr >= ZWRT_FENCE_MIN_PAGE &&
 			      addr < g_fence_max_page);
@@ -463,7 +590,7 @@ static bool spinand_probe_tail_bbt_oob(void)
 		if (spinand_wait_oip(&st, 20000))
 			continue;
 		if (g_info.planes > 1 && (page & 0x40))
-			col |= 0x1000U;
+			col |= SPINAND_PLANE_COL_BIT;
 		if (sfc_xfer(SPI_CMD_READ_CACHE, 2, col, true, oob, NULL, sizeof(oob)))
 			continue;
 		if ((oob[0] & oob[1]) != 0xff)
@@ -501,7 +628,7 @@ int zx_spifc_init(void)
 		u32 bc = readl((void __iomem *)ZX_BOOT_CTRL_REG);
 
 		g_info.boot_ctrl = bc;
-		if ((bc & 0x3U) == 1U) {
+		if ((bc & 0x3U) == 1U || BOARD_IS_ZX279131) {
 			int dret = zx_denali_init(&g_info, bc);
 			u32 chip_total, bbt_cap, dts_cap, total_blks, start_blk, blk, k;
 			bool tail_bbt = (BOARD_HAS_DTS_TAIL_BBT != 0);
@@ -753,7 +880,7 @@ noinline int zx_spifc_read_page_raw(u32 page, u8 *buf, u32 col, u32 len, u8 *ecc
 	if (ecc_level_out)
 		*ecc_level_out = decode_ecc_status(st);
 	if (g_info.planes > 1 && (page & 0x40))
-		col |= 0x1000U;
+		col |= SPINAND_PLANE_COL_BIT;
 	return sfc_xfer(SPI_CMD_READ_CACHE, 2, col, true, buf, NULL, len);
 }
 
@@ -808,7 +935,7 @@ int zx_spifc_mark_block_bad(u32 blk)
 	page_buf[SPINAND_PAGE_SIZE] = 0x00;
 	page_buf[SPINAND_PAGE_SIZE + 1] = 0x00;
 	if (g_info.planes > 1 && (page & 0x40))
-		col |= 0x1000U;
+		col |= SPINAND_PLANE_COL_BIT;
 	spinand_select_die(page);
 	spinand_unlock_die();
 	sfc_xfer(SPI_CMD_WREN, 0, 0, false, NULL, NULL, 0);
@@ -863,7 +990,7 @@ noinline int zx_spifc_write_page_raw(u32 page, const u8 *buf)
 	if ((ret = spinand_select_die(page)) || (ret = spinand_unlock_die()))
 		return ret;
 	if (g_info.planes > 1 && (page & 0x40))
-		col |= 0x1000U;
+		col |= SPINAND_PLANE_COL_BIT;
 	if ((ret = sfc_xfer(SPI_CMD_WREN, 0, 0, false, NULL, NULL, 0)))
 		return ret;
 	if ((ret = sfc_xfer(SPI_CMD_PROG_LOAD, 2, col, false, NULL, buf, SPINAND_PAGE_SIZE)))
@@ -1059,6 +1186,14 @@ static u32 zx_cfg_pool_probe_blks(u32 out_blks[3])
 {
 	u32 i, n = 0;
 
+#if BOARD_NAND_PAGE_SIZE != 2048U
+	(void)out_blks; (void)i;
+	return 0;
+#endif
+#if BOARD_MTD1_SIZE == 0x00200000U
+	if (!zx_mtd1_layout_verified())
+		return 0;
+#endif
 	/*
 	 * Reverse-priority allocation across mtd1 tail [ZWRT_CFG_BLK_MAX-1 .. ZWRT_CFG_BLK_MIN]
 	 * (3 MiB: Blk 23 -> 22 -> 21; 2 MiB: Blk 15 -> 14 -> 13) with SOBS v1.0
@@ -1651,9 +1786,9 @@ int zx_nand_erase_partition(const char *part_name)
 #define UBI_EC_MAGIC     0x55424923U
 #define UBI_VID_MAGIC    0x55424921U
 #define UBI_LAYOUT_VOLID 0x7fffefffU
-#define UBI_VID_OFFSET   0x0800U
-#define UBI_DATA_OFFSET  0x1000U
-#define UBI_LEB_SIZE     0x1f000U /* 124 KiB per 128 KiB PEB */
+#define UBI_VID_OFFSET   SPINAND_PAGE_SIZE
+#define UBI_DATA_OFFSET  (2U * SPINAND_PAGE_SIZE)
+#define UBI_LEB_SIZE     (SPINAND_BLK_SIZE - UBI_DATA_OFFSET)
 #define UBI_VTBL_RECS    128U
 
 struct ubi_ec_hdr {
@@ -1926,6 +2061,188 @@ int zx_nand_ubi_wrap_flash(const char *part_name, const struct ubi_vol_spec *vol
 			zx_spifc_mark_block_bad(cur_blk);
 	}
 	return 0;
+}
+
+/* --- Multi-segment mtd-concat UBI & raw image helpers (ubiconcat0..2 / ubi-part0..1) --- */
+static u32 zx_collect_concat_ubi_segs(u32 seg_offs[4], u32 seg_sizes[4])
+{
+	static const char * const names[] = {
+		"ubiconcat0", "ubiconcat1", "ubiconcat2",
+		"ubi-part0", "ubi-part1",
+	};
+	u32 i, n = 0;
+
+	for (i = 0; i < ARRAY_SIZE(names) && n < 4U; i++) {
+		u32 off, sz;
+
+		if (zwpt_get_part(names[i], &off, &sz) == 0 && sz >= SPINAND_BLK_SIZE) {
+			seg_offs[n]  = off;
+			seg_sizes[n] = sz;
+			n++;
+		}
+	}
+	return n;
+}
+
+bool zx_nand_has_concat_ubi(void)
+{
+	u32 offs[4], szs[4];
+
+	return zx_collect_concat_ubi_segs(offs, szs) > 0U;
+}
+
+static int write_ubi_peb_concat(u32 *seg_idx_io, u32 *cur_blk_io,
+				const u32 seg_offs[4], const u32 seg_sizes[4], u32 nsegs,
+				u32 image_seq, u64 *sqnum_io,
+				u32 vol_id, u32 lnum, u8 vol_type, u8 compat,
+				const u8 *payload, u32 payload_len, u32 used_ebs)
+{
+	while (*seg_idx_io < nsegs) {
+		u32 end_blk = (seg_offs[*seg_idx_io] + seg_sizes[*seg_idx_io]) / SPINAND_BLK_SIZE;
+
+		if (*cur_blk_io < end_blk &&
+		    write_ubi_peb(cur_blk_io, end_blk, image_seq, sqnum_io,
+				  vol_id, lnum, vol_type, compat,
+				  payload, payload_len, used_ebs) == 0)
+			return 0;
+		(*seg_idx_io)++;
+		if (*seg_idx_io < nsegs)
+			*cur_blk_io = seg_offs[*seg_idx_io] / SPINAND_BLK_SIZE;
+	}
+	return -ENOSPC;
+}
+
+int zx_nand_ubi_wrap_flash_concat(const struct ubi_vol_spec *vols, u32 nvols)
+{
+	u32 seg_offs[4], seg_sizes[4];
+	u32 nsegs, s, cur_blk, i;
+	u32 vol_lebs[4] = { 0 };
+	u32 image_seq = 0x47373631U;
+	u64 sqnum = 0;
+
+	if (!vols || !nvols || nvols > 4)
+		return -EINVAL;
+	nsegs = zx_collect_concat_ubi_segs(seg_offs, seg_sizes);
+	if (!nsegs)
+		return -ENOENT;
+	for (s = 0; s < nsegs; s++) {
+		if (!zx_spifc_range_is_writable(seg_offs[s], seg_sizes[s]))
+			return -EROFS;
+	}
+
+	ubi_init_empty_vtbl(g_ubi_vtbl);
+	for (i = 0; i < nvols; i++) {
+		u32 nlen = min_t(u32, strlen(vols[i].name), 127);
+		u32 lebs = vols[i].data_len ? ((vols[i].data_len + UBI_LEB_SIZE - 1) / UBI_LEB_SIZE) : 1;
+
+		vol_lebs[i] = lebs;
+		memset(&g_ubi_vtbl[i], 0, sizeof(g_ubi_vtbl[i]));
+		g_ubi_vtbl[i].reserved_pebs = cpu_to_be32(lebs);
+		g_ubi_vtbl[i].alignment     = cpu_to_be32(1);
+		g_ubi_vtbl[i].vol_type      = vols[i].vol_type ? vols[i].vol_type : 1;
+		g_ubi_vtbl[i].name_len      = cpu_to_be16(nlen);
+		memcpy(g_ubi_vtbl[i].name, vols[i].name, nlen);
+		g_ubi_vtbl[i].flags         = vols[i].autoresize ? 1 : 0;
+		g_ubi_vtbl[i].crc           = cpu_to_be32(ubi_raw_crc32(&g_ubi_vtbl[i], sizeof(g_ubi_vtbl[i]) - 4));
+	}
+
+	s = 0;
+	cur_blk = seg_offs[0] / SPINAND_BLK_SIZE;
+	if (write_ubi_peb_concat(&s, &cur_blk, seg_offs, seg_sizes, nsegs, image_seq, &sqnum,
+				 UBI_LAYOUT_VOLID, 0, 1, 5, (const u8 *)g_ubi_vtbl, sizeof(g_ubi_vtbl), 2) ||
+	    write_ubi_peb_concat(&s, &cur_blk, seg_offs, seg_sizes, nsegs, image_seq, &sqnum,
+				 UBI_LAYOUT_VOLID, 1, 1, 5, (const u8 *)g_ubi_vtbl, sizeof(g_ubi_vtbl), 2))
+		return -EIO;
+
+	for (i = 0; i < nvols; i++) {
+		u32 leb;
+
+		if (!vols[i].data || !vols[i].data_len)
+			continue;
+		for (leb = 0; leb < vol_lebs[i]; leb++) {
+			u32 off = leb * UBI_LEB_SIZE;
+			u32 chunk = min_t(u32, vols[i].data_len - off, UBI_LEB_SIZE);
+
+			if (write_ubi_peb_concat(&s, &cur_blk, seg_offs, seg_sizes, nsegs, image_seq, &sqnum,
+						 i, leb, vols[i].vol_type ? vols[i].vol_type : 1, 0,
+						 vols[i].data + off, chunk, vol_lebs[i]))
+				return -EIO;
+		}
+	}
+
+	for (; s < nsegs; s++) {
+		u32 end_blk = (seg_offs[s] + seg_sizes[s]) / SPINAND_BLK_SIZE;
+
+		if (cur_blk < seg_offs[s] / SPINAND_BLK_SIZE)
+			cur_blk = seg_offs[s] / SPINAND_BLK_SIZE;
+		for (; cur_blk < end_blk; cur_blk++) {
+			if ((cur_blk & 7U) == 0)
+				zx_wdt_pet_all();
+			if (zx_spifc_block_is_bad(cur_blk))
+				continue;
+			if (!ubi_peb_is_clean_empty(cur_blk) &&
+			    zx_spifc_erase_block_raw(cur_blk) == -EIO)
+				zx_spifc_mark_block_bad(cur_blk);
+		}
+	}
+	return 0;
+}
+
+int zx_nand_flash_concat_raw(const u8 *data, u32 len)
+{
+	u32 seg_offs[4], seg_sizes[4];
+	u32 nsegs, s, cur_blk, written = 0;
+
+	nsegs = zx_collect_concat_ubi_segs(seg_offs, seg_sizes);
+	if (!nsegs)
+		return -ENOENT;
+	for (s = 0; s < nsegs; s++) {
+		if (!zx_spifc_range_is_writable(seg_offs[s], seg_sizes[s]))
+			return -EROFS;
+	}
+
+	for (s = 0; s < nsegs; s++) {
+		u32 start_blk = seg_offs[s] / SPINAND_BLK_SIZE;
+		u32 end_blk   = (seg_offs[s] + seg_sizes[s]) / SPINAND_BLK_SIZE;
+
+		for (cur_blk = start_blk; cur_blk < end_blk; cur_blk++) {
+			zx_wdt_pet_all();
+			if (zx_spifc_block_is_bad(cur_blk))
+				continue;
+			if (written < len) {
+				u32 chunk = min_t(u32, len - written, SPINAND_BLK_SIZE);
+
+				if (zx_nand_flash_range(cur_blk * SPINAND_BLK_SIZE, SPINAND_BLK_SIZE,
+							data + written, chunk, false))
+					continue;
+				written += chunk;
+			} else if (!ubi_peb_is_clean_empty(cur_blk)) {
+				if (zx_spifc_erase_block_raw(cur_blk) == -EIO)
+					zx_spifc_mark_block_bad(cur_blk);
+			}
+		}
+	}
+	return (written >= len) ? 0 : -ENOSPC;
+}
+
+int zx_nand_wipe_concat_volume(const char *vol_name)
+{
+	static const char * const names[] = {
+		"ubiconcat0", "ubiconcat1", "ubiconcat2",
+		"ubi-part0", "ubi-part1",
+	};
+	u32 i;
+	int rc = -ENOENT;
+
+	for (i = 0; i < ARRAY_SIZE(names); i++) {
+		u32 off, sz;
+
+		if (zwpt_get_part(names[i], &off, &sz) == 0) {
+			if (zx_ubi_edit_volume(names[i], "wipe", -1, vol_name, 0, 0, false, NULL) == 0)
+				rc = 0;
+		}
+	}
+	return rc;
 }
 
 static int ubi_read_leb_data(u32 blk, u8 *dst, u32 len)
@@ -2599,6 +2916,17 @@ int zx_ubi_find_volume_by_name(const char *part_name, const char *vol_name,
 /* --- Dual-Slot U-Boot Updater & Persistent LAN IP --- */
 static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf)
 {
+#if BOARD_NAND_PAGE_SIZE != 2048U
+	(void)pg_buf;
+	printf("zwrt_slot: 4K-page mtd1 write unverified (RAM-only)\n");
+	return false;
+#else
+#if BOARD_MTD1_SIZE == 0x00200000U
+	if (!zx_mtd1_layout_verified()) {
+		printf("zwrt_slot: 2m stock env CRC32 at 0x180000 unverified\n");
+		return false;
+	}
+#endif
 	const u32 guard_offs[2] = { UBOOT_SLOT_A_OFF + UBOOT_SLOT_SIZE, UBOOT_SLOT_B_OFF + UBOOT_SLOT_SIZE };
 	const u32 slot_offs[2]  = { UBOOT_SLOT_A_OFF, UBOOT_SLOT_B_OFF };
 	u32 s2_off = 0, s2_len = 0, s2_end = 0, i, p;
@@ -2609,8 +2937,17 @@ static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf)
 		return false;
 	}
 	if (memcmp(pg_buf + 0x10, "133s", 4) && memcmp(pg_buf + 0x10, "132s", 4)) {
+#if BOARD_MTD1_SIZE == 0x00200000U
+		/* Plaintext 2 MiB Stage-1 ('2mBL' in zwrt_uboot_install.c:735): ARM64 B @ 0x800 */
+		if (zx_spifc_read_page_raw(1U, pg_buf, 0, 64, &ecc) || ecc == 2 ||
+		    (le32_to_cpup((const __le32 *)pg_buf) & 0xfc000000U) != 0x14000000U) {
+			printf("zwrt_slot: S1 magic mismatch\n");
+			return false;
+		}
+#else
 		printf("zwrt_slot: S1 magic mismatch\n");
 		return false;
+#endif
 	}
 	for (i = 1; i <= 2; i++) {
 		u32 cand = i * SPINAND_BLK_SIZE;
@@ -2720,6 +3057,7 @@ static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf)
 		}
 	}
 	return true;
+#endif
 }
 
 int zwrt_update_uboot_slots(const u8 *uimg, u32 len, u8 slot_mask)
