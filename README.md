@@ -38,7 +38,7 @@
 ## 二、单可执行文件一键安装与设置
 
 > **⚠️ 未验证机型安全红线（必读）**：
-> - **仅「六、验证状态说明」中已标注实机验证通过的机型**建议直接执行 `--flash` 写入闪存。
+> - **仅「七、支持机型矩阵与验证状态说明」中已标注实机验证通过的机型**建议直接执行 `--flash` 写入闪存。
 > - **所有未经实机证实的机型，请务必优先由具备 TTL 串口的机器按「四、TTL 串口零风险测试教程」进行纯内存加载测试（0 字节写 Flash，断电即恢复）**，确认 Flash 识别、网口/WebUI 与内核引导全部正常后再刷入闪存！
 > - 万一已在未验证机型上刷入且无法进入 WebUI，原厂一阶段 U-Boot 并未被改动任何字节，可按 **「四.5 刷入后无法进入 Web 时的 TTL 原厂 Env 紧急还原教程」** 直接读取安装器自动保存在原厂 Env 中的 `ub_orig_bootcmd` 秒级还原。
 
@@ -258,28 +258,130 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py out/u-boot-zwrt-*.uimg
 ```
 覆盖 `3m` / `2m` / `2m-512k` 布局对齐、`G76P` 池保留、IP 重算 CRC32、跨 SoC 防错板、外源数据防撞、`bootzpon` 门禁、卸载与回滚全链路仿真。
 
-### 4. 分离式机型架构与快速适配新机型（1 分钟新增单板）
-仓库已将所有单板硬件参数与核心驱动彻底解耦为 **`board/zte/zx27913x/profiles/<slug>.h` 一机一档** + **`tools/zwrt_zte/overrides/<slug>.json` 可选覆盖** 架构：
+---
 
-1. **从 ZWRT / OpenWrt DTS 自动生成（推荐）**：
-   - 将新机型的 `zx279133-<vendor>-<model>.dts`（或 `zx279132-...dts`）放入 `tools/zwrt_zte/dts/`；
-   - 如存在 DTS 无法表达的原厂特例（如已知 512 KiB 原厂 Env、特殊复位引脚释放策略等），按需新建 `tools/zwrt_zte/overrides/<slug>.json`；
-   - 执行：
-     ```bash
-     python3 tools/zwrt_zte/zwrt_dts_to_uboot.py --uboot-root .
+## 六、新机型适配完整教程（从未知单板盲探到正式安装器）
+
+仓库已将所有单板参数与核心驱动彻底解耦为 **`board/zte/zx27913x/profiles/<slug>.h` 一机一档** + **`tools/zwrt_zte/overrides/<slug>.json` 可选覆盖** 架构。适配一台全新的 `ZX279133` 或 `ZX279132` 光猫无需改动任何核心驱动 C 代码，按以下五步即可零风险完成。
+
+### 第 1 步：准入检查与原厂信息留底（必做）
+1. **确认是否属于 `2m` / `3m` 链式加载机型**：
+   - 在原厂系统或原厂 U-Boot 中查看首个引导分区（`u-boot` / `boot`，通常为 `mtd0` 或 `mtd1`）大小：
+     - **`0x00300000`（3 MiB）** 或 **`0x00200000`（2 MiB）**：**完全支持**本方案尾部双槽链式加载。
+     - **`0x00100000`（1 MiB）**（如 `SR1010` / `SR7420` 纯路由器）：无尾部双槽空间，**不适用**本链式加载方案（生成器会自动跳过）。
+2. **留底原厂引导分区与分区表**：
+   - 在原厂 Linux / Telnet 下先完整导出引导分区、`mtdparts` 与原厂 FDT 到电脑妥善保存：
+     ```sh
+     cat /proc/mtd
+     dd if=/dev/mtd0 of=/tmp/mtd0_boot_backup.bin
+     # 若存在 /sys/firmware/fdt 一并导出：
+     [ -e /sys/firmware/fdt ] && cp /sys/firmware/fdt /tmp/stock_fdt.dtb
      ```
-     脚本会自动通过 `cc -E` + `dtc` 编译解析真实二进制 FDT（自动识别 `&spifc` / `&nand` Denali 物理分区、规避 `mtd-concat` 虚拟节点、自动探测 `MDIO0`/`MDIO1` 外置 PHY 地址与复位 GPIO、第 4 路片内千兆 `SMAC0 phy@0x0a`、多段 RO 空洞围栏及 `2m`/`3m` 引导区大小），一键生成：
-     - `board/zte/zx27913x/profiles/<slug>.h`（独立单板头文件，互不污染）与 `Kconfig.boards`；
-     - `arch/arm/dts/<soc>-<vendor>-<model>-uboot.dts`；
-     - `configs/zte_<slug>_defconfig`（正式版）与 `configs/zte_<slug>_probe_defconfig`（100% 锁写 Flash 的只读探针版）；
-     - `tools/zwrt_zte/zwrt_boards_manifest.json`（构建脚本与 `build_installer.sh` 动态读取，零硬编码机型表）。
-2. **手动微调 / 纯手写单板**：
-   - 直接新建或编辑对应的 `board/zte/zx27913x/profiles/<slug>.h`（公共默认值由 `zwrt_board_profiles.h` 兜底）。
-   - *注：`sr1010` / `sr1010-max` / `sr7420` 属于 `1 MiB` `bootloader` 纯路由器（非 `2m`/`3m` PON ONU 链式加载布局），生成器会自动识别并跳过。*
+
+### 第 2 步：未知单板 TTL 纯内存零风险盲探（尚无 Linux DTS 时）
+如果这台新机器还没有现成 OpenWrt / ZWRT `.dts`，先通过 TTL 串口把 **100% 物理写锁死的通用只读探针** 加载到内存运行（**0 字节写 Flash，断电即恢复**）：
+
+1. **在原厂 U-Boot 串口按任意键中断，TFTP 加载通用探针**：
+   ```text
+   setenv ipaddr 192.168.1.1; setenv serverip 192.168.1.100
+   # ZX279133 机型加载 u-boot-zwrt-zx279133_probe.uimg；ZX279132 加载 u-boot-zwrt-zx279132_probe.uimg
+   tftpboot 0x81000000 u-boot-zwrt-zx279133_probe.uimg
+
+   # 新版原厂 U-Boot (V3.0.6+)：
+   bootm start 0x81000000; bootm loados; bootm go
+   # 若报子命令不支持（旧版 U-Boot V2.0.x，跳过 0x40 字节 uImage 头直跳）：
+   go 0x81000040
+   ```
+2. **在探针 CLI 下采集全量硬件指纹**：
+   ```text
+   zwrtprobe          # 一键输出 SoC、Boot Strap(SPI-NAND/Denali)、原厂 Pinctrl 快照、原厂 FDT、PSCI Stage-2、MDIO0/1 扫描与 ZX279201 探测报告
+   zwrtnet            # 查看 2.5G LAN1 (Direct-SoC / ZX279201) 与片内千兆 (0x0a..0x0d) 链路及 SerDes/XPCS 寄存器
+   zwrtnand info      # 查看闪存型号、JEDEC ID、页/块几何与尾块 BBT
+   zwrtkey            # 按住面板 Reset / WPS / WiFi 键实时定位按键 GPIO 编号与高低有效极性
+   zwrtled            # 测试面板 GPIO LED 或 74HC595 移位寄存器灯位
+   ```
+   > 采集到的串口日志可直接喂给 `python3 tools/zwrt_zte/parse_zwrtprobe_log.py <串口日志.txt>` 辅助核对引脚复用、MDIO 总线及分区参数。
+
+### 第 3 步：生成分离式单板配置（支持 DTS 自动生成与纯手写两种方式）
+
+#### 方式 A：从 ZWRT / OpenWrt `.dts` 一键生成（推荐）
+1. **放入设备树文件**：
+   将新机型的 `.dts`（命名格式 `zx279133-<vendor>-<model>.dts` 或 `zx279132-<vendor>-<model>.dts`，例如 `zx279133-star-sg651h.dts`）放入 `tools/zwrt_zte/dts/`。
+   - 若多个厂商存在同名后缀（如 `cmdc-hx5-fm1pro` 与 `zte-hx5-fm1pro`），生成器会自动附加厂商前缀消歧（`cmdc_hx5_fm1pro` / `zte_hx5_fm1pro`）。
+2. **（按需）添加单板特例覆盖 `tools/zwrt_zte/overrides/<slug>.json`**：
+   绝大多数硬件特征（SPI-NAND vs Denali、`2m`/`3m` 引导分区、`mtd-concat` 分段 UBI、`MDIO0`/`MDIO1` 外置 PHY 地址及复位 GPIO、第 4 路片内千兆 `SMAC0 phy@0x0a`、多段 RO 空洞围栏、`74HC595` 灯板等）均由生成器编译二进制 FDT 自动识别。仅当存在 Linux DTS 无法体现的原厂 U-Boot 特例时，才需新建 `tools/zwrt_zte/overrides/<slug>.json`：
+
+   | 可选覆盖字段 | 类型 / 示例 | 用途说明 |
+   | --- | --- | --- |
+   | `stock_env_size` | `524288`（512 KiB） | 显式标注已知 `2m-512k` 原厂 Env 大小（如 `sg350h.json`；未设时 `2m` 机型在运行时也会按 `0x180000` 流式 CRC32 自动识别 `512K`/`128K`） |
+   | `nand_page_size` | `4096` | 4 KiB 页 / 256 KiB 擦除块大闪存机型（如 `g100s_17n3.json`，默认自动锁死 `mtd1` 写仅开放纯内存测试） |
+   | `ext_phy_mdio_bus` | `0` / `1` / `255` | 强制指定外置 2.5G PHY 所在 MDIO 总线（`0`=`MDIO0`，`1`=`MDIO1`，`255`=无外置 2.5G PHY） |
+   | `ext_phy_addr` | `1` / `5` / `7` | 强制指定外置 2.5G PHY 的 MDIO 地址 |
+   | `has_ext_lan1` | `1` / `0` | 设为 `0` 时关闭 `CONFIG_ZTE_ZX27913X_LAN1_2G5`（适用于 `g7611v2` 等纯 4×片内千兆机型） |
+   | `phy_rst_gpio` | `16` / `36` / `-1` | 覆盖外置 2.5G PHY 硬件复位 GPIO（注意：**切勿把 `ZX279201` 交换机复位脚误填为 PHY 复位脚**） |
+   | `phy_rst_active_low` | `1` / `0` | 外置 PHY 复位极性（`1`=低电平复位，`0`=高电平复位，如 `sg651h`） |
+   | `phy_rst_release_only` | `1` / `0` | 设为 `1` 时若外置 PHY 已响应则仅释放复位不二次脉冲（如 `g7615.json`） |
+   | `has_dts_tail_bbt` | `1` / `0` | 覆盖闪存尾部是否存在原厂 NAND BBT（尾部为 `GN25L95_datas` 光模块校准区时应为 `0`） |
+   | `openwrt_device` | `"skyworth_sk-d849n-cu"` | 对齐 OpenWrt `target/linux/zte/image/boards/` 中的 `Device/<name>` 名称 |
+
+3. **执行一键生成**：
+   ```bash
+   python3 tools/zwrt_zte/zwrt_dts_to_uboot.py --uboot-root .
+   ```
+   自动生成并同步以下分离文件（核心驱动与其他单板文件 **0 改动**）：
+   - `board/zte/zx27913x/profiles/<slug>.h`（该机型独立硬件档案）与 `profiles/select.h`、`Kconfig.boards`
+   - `arch/arm/dts/<soc>-<vendor>-<model>-uboot.dts` 与 `arch/arm/dts/Makefile`
+   - `configs/zte_<slug>_defconfig`（正式版）与 `configs/zte_<slug>_probe_defconfig`（单板只读探针版）
+   - `tools/zwrt_zte/zwrt_boards_manifest.json` 及 `tools/zwrt_zte/zwrt_integration/` OpenWrt 集成包清单
+
+#### 方式 B：无 Linux DTS 时纯手写独立单板档案
+若暂不编写完整 Linux DTS，可直接复制最接近的 `board/zte/zx27913x/profiles/<参考机型>.h` 为 `profiles/<new_slug>.h`，按第 2 步 `zwrtprobe` 结果修改 `BOARD_MTD1_SIZE`、`BOARD_EXT_PHY_MDIO_BUS`、`BOARD_EXT_PHY_ADDR`、`BOARD_HAS_ZX279201`、`BOARD_RESET_KEY_GPIO`、`BOARD_FENCE_START`、`BOARD_DTS_FENCE_END`、`BOARD_USER_PART_ITEMS` 与 `BOARD_RO_PART_ITEMS`，并在 `Kconfig.boards`、`profiles/select.h` 与 `configs/zte_<new_slug>_defconfig` 中注册即可（未显式定义的可选宏均由 `zwrt_board_profiles.h` 提供安全默认值）。
+
+### 第 4 步：编译新机型固件、安装器与主机防砖回归测试
+```bash
+SLUG=<你的新机型slug>
+export CROSS_COMPILE=/path/to/aarch64-openwrt-linux-musl-
+
+# 1) 先编单板只读探针版（100% 锁死 Flash 写操作）与正式版
+for t in "${SLUG}_probe" "${SLUG}"; do
+  make O="out/build_${t}" "zte_${t}_defconfig"
+  make O="out/build_${t}" -j$(nproc) u-boot.bin
+  "out/build_${t}/tools/mkimage" -A arm64 -O u-boot -T standalone -C none \
+    -a 0x81000000 -e 0x81000000 -n "ZWRT-2026.10-${t}" \
+    -d "out/build_${t}/u-boot.bin" "out/u-boot-zwrt-${t}.uimg"
+done
+
+# 2) 打包零依赖静态 ARM64 单文件安装器（自动从 manifest 读取 SoC 与 compatible 防错刷）
+./tools/zwrt_zte/build_installer.sh --board "${SLUG}" \
+  "out/u-boot-zwrt-${SLUG}.uimg" \
+  "out/zwrt-uboot-install-${SLUG}"
+
+# 3) 【必跑】执行主机仿真回归测试（校验 .uimg 体积 <= 256 KiB、头部 CRC 与安装器 6 重门禁）
+python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
+```
+
+### 第 5 步：真机五步渐进式安全验收（严禁跳过纯内存阶段直接刷 Flash！）
+1. **阶段 1 — 纯内存跑正式版 `.uimg` 验外设与打断（0 写入）**：
+   - 原厂 U-Boot 下 `tftpboot 0x81000000 u-boot-zwrt-<slug>.uimg` 并跳转启动：
+   - 核对串口打印的 **NAND 容量/ECC/围栏区间 `[BOARD_FENCE_START..fence_end)`** 与 **PSCI Stage-2 SRAM `VERIFIED`**；
+   - 测试 **5 秒红灯闪烁窗口内按实体 `Reset` 键** 及 **TTL 串口按回车 / `Ctrl-C`** 能否可靠打断进入 Web Failsafe / CLI；
+   - 依次插线测试 **2.5G LAN1 与全部千兆 LAN 口** `ping 192.168.1.1` 及浏览器打开 `http://192.168.1.1`。
+2. **阶段 2 — 纯内存测试 `zwrtboot auto` 引导 Linux（0 写入）**：
+   - 在二段 CLI 执行 `zwrtboot auto`（或在 WebUI 上传 OpenWrt `initramfs` 选 **「0写入内存直启」**），确认能正常引导 Linux 且多核 SMP（PSCI）与 MTD 分区挂载全部正常。
+3. **阶段 3 — 安装器 `--check` 只读体检（0 写入）**：
+   - 将 `zwrt-uboot-install-<slug>` 传入系统 `/tmp`，执行 `/tmp/zwrt-uboot-install-<slug> --check`，确认自动识别出的 `3m` / `2m` / `2m-512k` 布局、Stage-1/Stage-2 边界、Slot A/B 空闲区与原厂 Env CRC32 全部 `PASS`。
+4. **阶段 4 — 正式刷入双槽并验证冷启动与 `zwrtip`**：
+   - 将刷机备份 `/tmp/zwrt-boot-backup-*.bin` 拷回电脑留底后执行 `--flash`；断电冷启动确认自动链式进入二段并引导系统，同时在二段测试 `zwrtip 192.168.0.1`（或 WebUI 双槽 `B+A` 自更新）正常落盘。
+5. **常见硬件踩坑速查**：
+   - **2.5G 通但全部千兆口断网（`ge_bmsr=0x0`）**：外置 2.5G PHY 实际挂在 `MDIO1`（`p2-0/p2-1`），误将 `BOARD_EXT_PHY_MDIO_BUS` 配成了 `0` 导致外部 `mdio0_pins` 干扰片内 GEPHY 总线；改为 `MDIO1`（`1U`）即解。
+   - **插电按住 `Reset` 键无法进 Failsafe**：核对按键是否为 `GPIO 0` 且该板并非 `74HC595` 移位寄存器灯板（`BOARD_LED_IS_SR=0`），确保 `BOARD_RESET_KEY_GPIO` 正确设为 `0`。
+   - **`zwrtip` 报 `REFUSED mtd1 slot write`**：说明现场 `mtd1` 原厂 Stage-2 尾部越过 `Slot A` 或 `0x180000`/`0x280000` 原厂 Env CRC32 与标准布局不符，安全门禁已自动拦截防砖，请先导出 `mtd0/mtd1` 镜像核查实际偏移，切勿强行绕过门禁。
+
+欢迎验证通过后提交 PR（附上 `profiles/<slug>.h` / `.dts` 与真机串口启动日志），将机型移入下方「已实机完整验证」列表！
 
 ---
 
-## 六、支持机型矩阵与验证状态说明（共 29 款 PON ONU + 2 款通用探针 = 60 个构建目标）
+## 七、支持机型矩阵与验证状态说明（共 29 款 PON ONU + 2 款通用探针 = 60 个构建目标）
 
 - **✅ 已实机完整验证（可直接使用单文件安装器 `--flash`）**：
   - `ZTE ZXHN G7615AV5`（`zte_g7615av5`：`ZX279133` + SPI-NAND + `3m` + `ZX279201` + `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、按键/远程打断、`zwrtip`、2.5G/1G 全网口 HTTP/DHCP/Telnet 与正常链式引导 Linux 全通过。
