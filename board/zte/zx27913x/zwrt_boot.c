@@ -1243,6 +1243,7 @@ static noinline int handoff_to_linux_kernel(ulong k_load, ulong k_entry, ulong k
 
 	zwrt_bg_quiesce_for_linux();
 	zx_board_led_set_role(ZX_LED_WPS, false);
+	zx_board_led_set_role(ZX_LED_PON, false);
 	zwrt_set_los_failsafe_led(false);
 	zx_eth_quiesce_for_linux();
 	zx_spifc_quiesce_for_linux();

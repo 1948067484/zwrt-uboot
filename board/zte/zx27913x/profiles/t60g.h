@@ -72,8 +72,14 @@
 #define BOARD_SR_ROLE_BITS        -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
 #define BOARD_SR_NAMED_COUNT      0U
 #define BOARD_SR_NAMED_ITEMS      { "", 0, -1 }
-#define BOARD_GPIO_LED_COUNT      0U
-#define BOARD_GPIO_LED_ITEMS      { "", 0, 1, 0, -1 }
+/* T60G PON LED is dual-color: red=GPIO52, green=GPIO17 (both active-low).
+ * Keep red on by default so the generic Failsafe/idle LOS blink drives
+ * green on top of red, producing red/orange alternating indication.
+ */
+#define BOARD_GPIO_LED_COUNT      2U
+#define BOARD_GPIO_LED_ITEMS \
+	{ "pon_red",   52U, 1U, 1U, 1 }, \
+	{ "pon_green", 17U, 1U, 0U, 2 }
 #define BOARD_KEY_COUNT           1U
 #define BOARD_KEY_ITEMS           { "reset", 1U, 1U }
 #define BOARD_USER_PART_COUNT     2U
