@@ -487,6 +487,22 @@ define U-Boot/zte_zte_hx5_fm1pro_probe
   UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-zte_hx5_fm1pro-probe
   BUILD_DEVICES:=zte_hx5_fm1pro
 endef
+define U-Boot/zte_g100p_17n3_256m
+  NAME:=ZTE ZXEN G100P-17N3 (256 MiB NAND) (ZX279133)
+  UBOOT_CONFIG:=zte_g100p_17n3_256m
+  UBOOT_SHORT_SLUG:=g100p_17n3_256m
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g100p_17n3_256m
+  BUILD_DEVICES:=zte_g100p-17n3-256m
+endef
+define U-Boot/zte_g100p_17n3_256m_probe
+  NAME:=ZTE ZXEN G100P-17N3 (256 MiB NAND) (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_g100p_17n3_256m_probe
+  UBOOT_SHORT_SLUG:=g100p_17n3_256m-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g100p_17n3_256m-probe
+  BUILD_DEVICES:=zte_g100p-17n3-256m
+endef
 define U-Boot/zte_zx279133_probe
   NAME:=ZTE ZX279133 Hardware Adaptation Probe (Read-Only)
   UBOOT_CONFIG:=zte_zx279133_probe
@@ -563,6 +579,8 @@ UBOOT_TARGETS := \
 	zte_cmdc_hx5_fm1pro_probe \
 	zte_zte_hx5_fm1pro \
 	zte_zte_hx5_fm1pro_probe \
+	zte_g100p_17n3_256m \
+	zte_g100p_17n3_256m_probe \
 	zte_zx279133_probe \
 	zte_zx279132_probe
 

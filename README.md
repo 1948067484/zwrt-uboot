@@ -256,7 +256,7 @@ out/build_g7615av5/tools/mkimage -A arm64 -O u-boot -T standalone -C none \
 ```bash
 python3 tools/zwrt_zte/test_zwrt_uboot_host.py out/u-boot-zwrt-*.uimg
 ```
-覆盖 `3m` / `2m` / `2m-512k` 布局对齐、`G76P` 池保留、IP 重算 CRC32、跨 SoC 防错板、外源数据防撞、`bootzpon` 门禁、卸载与回滚全链路仿真。
+覆盖 `3m` / `2m` / `2m-512k` 与 G100P-17N3 256M 的 `2.5M + 0.5M` split 布局对齐、`G76P` 池保留、IP 重算 CRC32、跨 SoC 防错板、外源数据防撞、`bootzpon` 门禁、卸载与回滚全链路仿真。
 
 ---
 
@@ -268,6 +268,7 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py out/u-boot-zwrt-*.uimg
 1. **确认是否属于 `2m` / `3m` 链式加载机型**：
    - 在原厂系统或原厂 U-Boot 中查看首个引导分区（`u-boot` / `boot`，通常为 `mtd0` 或 `mtd1`）大小：
      - **`0x00300000`（3 MiB）** 或 **`0x00200000`（2 MiB）**：**完全支持**本方案尾部双槽链式加载。
+     - **`0x00280000`（2.5 MiB）`u-boot` + `0x00080000`（0.5 MiB）`u-boot-env`**（G100P-17N3 256M）：安装器会自动把这两个相邻 MTD 拼成一个 3 MiB 逻辑引导视图，同样完整支持尾部双槽链式加载。
      - **`0x00100000`（1 MiB）**（如 `SR1010` / `SR7420` 纯路由器）：无尾部双槽空间，**不适用**本链式加载方案（生成器会自动跳过）。
 2. **留底原厂引导分区与分区表**：
    - 在原厂 Linux / Telnet 下先完整导出引导分区、`mtdparts` 与原厂 FDT 到电脑妥善保存：
@@ -381,7 +382,7 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
 
 ---
 
-## 七、支持机型矩阵与验证状态说明（共 29 款 PON ONU + 2 款通用探针 = 60 个构建目标）
+## 七、支持机型矩阵与验证状态说明（共 30 款 PON ONU + 2 款通用探针 = 62 个构建目标）
 
 - **✅ 已实机完整验证（可直接使用单文件安装器 `--flash`）**：
   - `ZTE ZXHN G7615AV5`（`zte_g7615av5`：`ZX279133` + SPI-NAND + `3m` + `ZX279201` + `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、按键/远程打断、`zwrtip`、2.5G/1G 全网口 HTTP/DHCP/Telnet 与正常链式引导 Linux 全通过。
@@ -390,8 +391,8 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
 
 - **🧪 已按同族硬件推演适配并通过编译/宿主仿真，待真机 TTL 内存首测反馈**：
   > **⚠️ 未经实机证实的机器请务必优先由有 TTL 串口的条件按「四、TTL 串口零风险测试教程」执行 `tftpboot 0x81000000` 纯内存测试（0 字节写 Flash）**，确认 Flash 识别、全网口/WebUI 与引导 Linux 均正常后再执行 `--flash`；若已刷入但无法进 Web，按 **「四.5」** 在原厂 U-Boot TTL 读取 `ub_orig_bootcmd` 即可秒级还原。
-  - **中兴 ZTE `ZX279133` `3m` 系列（11 款）**：
-    - `ZX279201` 架构：`zte_g7615v2`（G7615V2）、`zte_g7715v5`（G7715V5）、`zte_g7606v6`（G7606V6）、`zte_g7611v2`（G7611V2，4×片内千兆 `0x0a..0x0d`）、`zte_g100s_17n3`（G100S-17N3，512 MiB 4K 页 / 256K 块 + 独立 `u-boot-env`，默认锁死 `mtd1` 写操作仅开放 TTL 纯内存测试）
+  - **中兴 ZTE `ZX279133` `3m` 系列（13 款）**：
+    - `ZX279201` 架构：`zte_g7615v2`（G7615V2）、`zte_g7715v5`（G7715V5）、`zte_g7606v6`（G7606V6）、`zte_g7611v2`（G7611V2，4×片内千兆 `0x0a..0x0d`）、`zte_g100s_17n3`（G100S-17N3，512 MiB 4K 页 / 256K 块 + 独立 `u-boot-env`，默认锁死 `mtd1` 写操作仅开放 TTL 纯内存测试）、`zte_g100p_17n3_256m`（G100P-17N3 256M，2K 页 / 128K 块，2.5 MiB `u-boot` + 0.5 MiB `u-boot-env` split，待 TTL 实机首测）
     - 直连 2.5G XMAC0 架构：`zte_f7005tv3`、`zte_f7015mv3`、`zte_f7015tv3`、`zte_f7015uv3b`、`zte_f7615mv3`、`zte_f7615mv30`、`zte_f7615uv3b`
   - **星网锐捷 Star-net `ZX279133` `2m` 系列（2 款，运行时自动识别 `2m-512k`/`2m-128k` 原厂 Env + 双段 RO 空洞保护）**：
     - `zte_sg651h`（SG651H：SPI-NAND + `MDIO1 YT8821@5` 高有效复位 + `ubi-part0/1`）、`zte_sg659hz`（SG659HZ：SPI-NAND + `MDIO1 YT8821@5` C22/C45 低有效复位 + `ubiconcat0..2`）

@@ -92,6 +92,9 @@ config ZWRT_BOARD_CMDC_HX5_FM1PRO
 config ZWRT_BOARD_ZTE_HX5_FM1PRO
 	bool "ZTE ZXHN HX5-FM1Pro (ZX279132, zx279132-zte-hx5-fm1pro.dts)"
 
+config ZWRT_BOARD_G100P_17N3_256M
+	bool "ZTE ZXEN G100P-17N3 (256 MiB NAND) (ZX279133, zx279133-zte-g100p-17n3-256m.dts)"
+
 config ZWRT_BOARD_ZX279133_PROBE
 	bool "ZTE ZX279133 Hardware Adaptation Probe (Read-Only) (ZX279133, zx279133.dtsi (probe-ro))"
 

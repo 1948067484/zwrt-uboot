@@ -293,7 +293,7 @@ def parse_one_board(dts_path: str, include_dirs: list, colliding_models: set, ov
             "is_ubi": bool(is_ubi or lbl in ("ubi", "rootfs", "rootfs_data") or lbl in CONCAT_UBI_LABELS),
         })
     raw_parts.sort(key=lambda x: x["offset"])
-    if not raw_parts or raw_parts[0]["offset"] != 0 or raw_parts[0]["size"] not in (0x00200000, 0x00300000):
+    if not raw_parts or raw_parts[0]["offset"] != 0 or raw_parts[0]["size"] not in (0x00200000, 0x00280000, 0x00300000):
         # Skip 1 MiB bootloader non-ONU routers (e.g. sr1010, sr1010-max, sr7420)
         return None
     mtd1_size = int(ovr.get("mtd1_size", raw_parts[0]["size"]))
@@ -509,7 +509,7 @@ def parse_one_board(dts_path: str, include_dirs: list, colliding_models: set, ov
     )
     for p in raw_parts:
         lbl = p["dts_label"]
-        is_user = (not p["dts_read_only"]) or (lbl in USER_PART_LABELS) or (lbl in CONCAT_UBI_LABELS)
+        is_user = ((not p["dts_read_only"]) or (lbl in USER_PART_LABELS) or (lbl in CONCAT_UBI_LABELS)) and lbl != "u-boot-env"
         norm_name = lbl
         if lbl == "kernel1" and not has_explicit_kernel and (not p["dts_read_only"] or not has_concat_or_std):
             is_user = True

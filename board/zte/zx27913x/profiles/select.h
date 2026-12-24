@@ -62,6 +62,8 @@
 #include "cmdc_hx5_fm1pro.h"
 #elif defined(CONFIG_ZWRT_BOARD_ZTE_HX5_FM1PRO)
 #include "zte_hx5_fm1pro.h"
+#elif defined(CONFIG_ZWRT_BOARD_G100P_17N3_256M)
+#include "g100p_17n3_256m.h"
 #elif defined(CONFIG_ZWRT_BOARD_ZX279133_PROBE)
 #include "zx279133_probe.h"
 #elif defined(CONFIG_ZWRT_BOARD_ZX279132_PROBE)
