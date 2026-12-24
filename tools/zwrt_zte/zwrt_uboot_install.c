@@ -160,11 +160,14 @@ struct uimg_meta {
 struct mtd_target {
 	bool is_sim;
 	char dev_path[PATH_MAX];
+	char env_dev_path[PATH_MAX]; /* G100P 256M split: u-boot-env MTD */
 	char part_name[64];
 	uint32_t size;
+	uint32_t split_off;          /* 0x280000: u-boot + u-boot-env form 3 MiB */
 	uint32_t erasesize;
 	uint32_t writesize;
 	uint32_t flags;
+	int env_wfd;                  /* runtime O_RDWR fd for split u-boot-env */
 	bool writable;
 	int bad_blocks;
 };
@@ -182,6 +185,7 @@ struct cli_opts {
 	enum inst_action action;
 	const char *mtd_dev;
 	const char *sim_file;
+	const char *sim_env_file;
 	const char *sim_out;
 	const char *uimg_path;
 	const char *backup_path;
@@ -398,6 +402,26 @@ static int write_full_fd(int fd, const uint8_t *buf, size_t len)
 		done += (size_t)w;
 	}
 	return 0;
+}
+
+/* Read the logical boot image. G100P-17N3 256M exposes it as two adjacent
+ * MTDs (2.5 MiB u-boot + 0.5 MiB u-boot-env); mirror both into one 3 MiB view. */
+static int read_boot_image(const struct mtd_target *t, uint8_t *buf)
+{
+	uint32_t main_len = t->split_off ? t->split_off : t->size;
+	int fd = open(t->dev_path, O_RDONLY);
+	if (fd < 0)
+		return -errno;
+	int ret = read_full_fd(fd, buf, main_len);
+	close(fd);
+	if (ret != 0 || !t->split_off)
+		return ret;
+	fd = open(t->env_dev_path, O_RDONLY);
+	if (fd < 0)
+		return -errno;
+	ret = read_full_fd(fd, buf + main_len, t->size - main_len);
+	close(fd);
+	return ret;
 }
 
 static int load_file(const char *path, uint8_t **out_buf, size_t *out_len, size_t max_len)
@@ -1155,6 +1179,22 @@ static int discover_mtd_device(const struct cli_opts *opt, struct mtd_target *t)
 		snprintf(t->dev_path, sizeof(t->dev_path), "%s", opt->sim_file);
 		snprintf(t->part_name, sizeof(t->part_name), "sim-file");
 		t->size = (uint32_t)st.st_size;
+		if (opt->sim_env_file) {
+			struct stat est;
+			if (stat(opt->sim_env_file, &est) != 0) {
+				fprintf(stderr, "ERROR: Cannot stat --sim-env-file '%s': %s\n",
+					opt->sim_env_file, strerror(errno));
+				return -errno;
+			}
+			if (st.st_size != 0x280000 || est.st_size != 0x80000U) {
+				fprintf(stderr, "FAIL-CLOSED: split simulation requires "
+					"0x280000 + 0x80000 byte files\n");
+				return -EINVAL;
+			}
+			snprintf(t->env_dev_path, sizeof(t->env_dev_path), "%s", opt->sim_env_file);
+			t->split_off = 0x280000U;
+			t->size = 0x300000U;
+		}
 		t->erasesize = ERASE_BLK_SIZE;
 		t->writesize = 2048U;
 		t->flags = MTD_WRITEABLE;
@@ -1173,27 +1213,65 @@ static int discover_mtd_device(const struct cli_opts *opt, struct mtd_target *t)
 			fprintf(stderr, "ERROR: Cannot open /proc/mtd: %s\n", strerror(errno));
 			return -errno;
 		}
+		struct mtd_list_entry {
+			char dev[32], name[64];
+			unsigned int sz, esz;
+		} parts[64];
+		int nparts = 0;
 		char line[256];
-		bool found = false;
-		while (fgets(line, sizeof(line), fp)) {
+		while (nparts < 64 && fgets(line, sizeof(line), fp)) {
 			char dev[32], name[64];
 			unsigned int sz = 0, esz = 0;
 			if (sscanf(line, "%31[^:]: %x %x \"%63[^\"]\"",
 				   dev, &sz, &esz, name) == 4) {
-				if (is_boot_part_name(name) &&
-				    (sz == 0x200000U || sz == 0x300000U) &&
-				    esz == ERASE_BLK_SIZE) {
-					snprintf(t->dev_path, sizeof(t->dev_path), "/dev/%s", dev);
-					snprintf(t->part_name, sizeof(t->part_name), "%s", name);
-					found = true;
-					break;
-				}
+				snprintf(parts[nparts].dev, sizeof(parts[nparts].dev), "%s", dev);
+				snprintf(parts[nparts].name, sizeof(parts[nparts].name), "%s", name);
+				parts[nparts].sz = sz;
+				parts[nparts].esz = esz;
+				nparts++;
 			}
 		}
 		fclose(fp);
+		bool found = false;
+		for (int i = 0; i < nparts && !found; i++) {
+			if (!is_boot_part_name(parts[i].name) ||
+			    parts[i].esz != ERASE_BLK_SIZE)
+				continue;
+			if (parts[i].sz == 0x200000U || parts[i].sz == 0x300000U) {
+				snprintf(t->dev_path, sizeof(t->dev_path), "/dev/%.31s", parts[i].dev);
+				snprintf(t->part_name, sizeof(t->part_name), "%s", parts[i].name);
+				found = true;
+				break;
+			}
+			/* G100P-17N3 256M: 2.5 MiB u-boot followed at 0x280000 by the
+			 * 0.5 MiB u-boot-env MTD. Both are one standard 3m boot view. */
+			if (parts[i].sz != 0x280000U)
+				continue;
+			for (int j = 0; j < nparts; j++) {
+				char off_path[PATH_MAX];
+				unsigned int env_off = 0;
+				FILE *ofp;
+				if (strcmp(parts[j].name, "u-boot-env") != 0 ||
+				    parts[j].sz != 0x80000U || parts[j].esz != ERASE_BLK_SIZE)
+					continue;
+				snprintf(off_path, sizeof(off_path), "/sys/class/mtd/%.31s/offset", parts[j].dev);
+				ofp = fopen(off_path, "r");
+				bool have_off = ofp && fscanf(ofp, "%u", &env_off) == 1;
+				if (ofp)
+					fclose(ofp);
+				if (!have_off || env_off != 0x280000U)
+					continue;
+				snprintf(t->dev_path, sizeof(t->dev_path), "/dev/%.31s", parts[i].dev);
+				snprintf(t->part_name, sizeof(t->part_name), "%s", parts[i].name);
+				snprintf(t->env_dev_path, sizeof(t->env_dev_path), "/dev/%.31s", parts[j].dev);
+				t->split_off = 0x280000U;
+				found = true;
+				break;
+			}
+		}
 		if (!found) {
-			fprintf(stderr, "FAIL-CLOSED: Could not auto-detect 2MiB/3MiB boot MTD "
-					"partition in /proc/mtd.\n"
+			fprintf(stderr, "FAIL-CLOSED: Could not auto-detect a supported boot MTD "
+					"layout in /proc/mtd (2M, 3M, or G100P 2.5M+0.5M split).\n"
 					"Pass --mtd /dev/mtdX explicitly after checking `cat /proc/mtd`.\n");
 			return -ENOENT;
 		}
@@ -1216,8 +1294,45 @@ static int discover_mtd_device(const struct cli_opts *opt, struct mtd_target *t)
 	t->writesize = mi.writesize;
 	t->flags = mi.flags;
 	t->writable = (mi.flags & MTD_WRITEABLE) != 0;
+	uint32_t main_scan_size = t->size;
+	int efd = -1;
 
-	if ((t->size != 0x200000U && t->size != 0x300000U) ||
+	if (t->split_off) {
+		struct mtd_info_user emi;
+		if (t->size != t->split_off || t->erasesize != ERASE_BLK_SIZE ||
+		    t->writesize == 0 || (t->erasesize % t->writesize) != 0) {
+			fprintf(stderr, "FAIL-CLOSED: Unexpected split boot MTD geometry on %s "
+					"(size=0x%x erase=0x%x page=0x%x)\n",
+				t->dev_path, t->size, t->erasesize, t->writesize);
+			close(fd);
+			return -EINVAL;
+		}
+		efd = open(t->env_dev_path, O_RDONLY);
+		if (efd < 0) {
+			fprintf(stderr, "ERROR: Cannot open %s: %s\n",
+				t->env_dev_path, strerror(errno));
+			close(fd);
+			return -errno;
+		}
+		if (ioctl(efd, MEMGETINFO, &emi) != 0) {
+			fprintf(stderr, "ERROR: MEMGETINFO failed on %s: %s\n",
+				t->env_dev_path, strerror(errno));
+			close(fd);
+			close(efd);
+			return -errno;
+		}
+		if (emi.size != 0x80000U || emi.erasesize != t->erasesize ||
+		    emi.writesize != t->writesize) {
+			fprintf(stderr, "FAIL-CLOSED: Unexpected u-boot-env geometry on %s "
+					"(size=0x%x erase=0x%x page=0x%x)\n",
+				t->env_dev_path, emi.size, emi.erasesize, emi.writesize);
+			close(fd);
+			close(efd);
+			return -EINVAL;
+		}
+		t->writable = t->writable && ((emi.flags & MTD_WRITEABLE) != 0);
+		t->size += emi.size;
+	} else if ((t->size != 0x200000U && t->size != 0x300000U) ||
 	    t->erasesize != ERASE_BLK_SIZE ||
 	    t->writesize == 0 || (t->erasesize % t->writesize) != 0) {
 		fprintf(stderr, "FAIL-CLOSED: Unexpected MTD geometry on %s "
@@ -1229,7 +1344,7 @@ static int discover_mtd_device(const struct cli_opts *opt, struct mtd_target *t)
 
 	/* Scan every eraseblock for bad blocks */
 	t->bad_blocks = 0;
-	for (uint32_t off = 0; off < t->size; off += t->erasesize) {
+	for (uint32_t off = 0; off < main_scan_size; off += t->erasesize) {
 		loff_t loff = (loff_t)off;
 		int bb = ioctl(fd, MEMGETBADBLOCK, &loff);
 		if (bb < 0) {
@@ -1243,6 +1358,25 @@ static int discover_mtd_device(const struct cli_opts *opt, struct mtd_target *t)
 				off, t->dev_path);
 			t->bad_blocks++;
 		}
+	}
+	if (efd >= 0) {
+		for (uint32_t off = 0; off < t->size - t->split_off; off += t->erasesize) {
+			loff_t loff = (loff_t)off;
+			int bb = ioctl(efd, MEMGETBADBLOCK, &loff);
+			if (bb < 0) {
+				fprintf(stderr, "ERROR: MEMGETBADBLOCK @ 0x%06x failed: %s\n",
+					off, strerror(errno));
+				close(fd);
+				close(efd);
+				return -errno;
+			}
+			if (bb > 0) {
+				fprintf(stderr, "FAIL-CLOSED: Bad NAND block detected @ 0x%06x on %s!\n",
+					off, t->env_dev_path);
+				t->bad_blocks++;
+			}
+		}
+		close(efd);
 	}
 	close(fd);
 	return 0;
@@ -1305,10 +1439,16 @@ static int program_region_checked(int fd, const struct mtd_target *t,
 		}
 
 #ifdef __linux__
+		int io_fd = fd;
+		uint32_t io_blk = blk;
+		if (t->split_off && blk >= t->split_off) {
+			io_fd = t->env_wfd;
+			io_blk = blk - t->split_off;
+		}
 		struct erase_info_user ei;
-		ei.start = blk;
+		ei.start = io_blk;
 		ei.length = ERASE_BLK_SIZE;
-		if (ioctl(fd, MEMERASE, &ei) != 0) {
+		if (ioctl(io_fd, MEMERASE, &ei) != 0) {
 			fprintf(stderr, "ERROR: MEMERASE failed @ 0x%06x (%s): %s\n",
 				blk, label, strerror(errno));
 			return -errno;
@@ -1318,22 +1458,22 @@ static int program_region_checked(int fd, const struct mtd_target *t,
 		for (uint32_t p = 0; p < ERASE_BLK_SIZE; p += t->writesize) {
 			if (is_all_ff(want_img + blk + p, t->writesize))
 				continue;
-			if (lseek(fd, (off_t)(blk + p), SEEK_SET) != (off_t)(blk + p))
+			if (lseek(io_fd, (off_t)(io_blk + p), SEEK_SET) != (off_t)(io_blk + p))
 				return -errno;
-			int wret = write_full_fd(fd, want_img + blk + p, t->writesize);
+			int wret = write_full_fd(io_fd, want_img + blk + p, t->writesize);
 			if (wret != 0) {
 				fprintf(stderr, "ERROR: NAND write failed @ 0x%06x (%s): %s\n",
 					blk + p, label, strerror(-wret));
 				return wret;
 			}
 		}
-		if (fsync(fd) != 0 && errno != EINVAL)
+		if (fsync(io_fd) != 0 && errno != EINVAL)
 			return -errno;
 
 		/* Immediate block read-back verification */
-		if (lseek(fd, (off_t)blk, SEEK_SET) != (off_t)blk)
+		if (lseek(io_fd, (off_t)io_blk, SEEK_SET) != (off_t)io_blk)
 			return -errno;
-		int rret = read_full_fd(fd, rb, ERASE_BLK_SIZE);
+		int rret = read_full_fd(io_fd, rb, ERASE_BLK_SIZE);
 		if (rret != 0) {
 			fprintf(stderr, "ERROR: Read-back failed @ 0x%06x (%s): %s\n",
 				blk, label, strerror(-rret));
@@ -1396,6 +1536,7 @@ static void print_usage(const char *prog)
 	printf("  --force-board            Bypass /proc/device-tree/compatible mismatch guard\n");
 	printf("  --force-bootzpon         Proceed even if stock Stage-2 contains bootzpon\n");
 	printf("  --sim-file <dump.bin>    Offline simulation against a boot partition dump\n");
+	printf("  --sim-env-file <dump>    Second half for split 2.5M u-boot + 0.5M env simulation\n");
 	printf("  --sim-out <out.bin>      Write simulated resulting image (with --sim-file)\n");
 	printf("  -h, --help               Show this help\n");
 }
@@ -1436,6 +1577,8 @@ static int parse_args(int argc, char **argv, struct cli_opts *opt)
 			opt->uimg_path = argv[++i];
 		} else if (strcmp(a, "--sim-file") == 0 && i + 1 < argc) {
 			opt->sim_file = argv[++i];
+		} else if (strcmp(a, "--sim-env-file") == 0 && i + 1 < argc) {
+			opt->sim_env_file = argv[++i];
 		} else if (strcmp(a, "--sim-out") == 0 && i + 1 < argc) {
 			opt->sim_out = argv[++i];
 		} else if (strcmp(a, "--reboot") == 0) {
@@ -1532,14 +1675,7 @@ int main(int argc, char **argv)
 		return 1;
 	}
 
-	int rfd = open(target.dev_path, O_RDONLY);
-	if (rfd < 0) {
-		fprintf(stderr, "ERROR: Failed to open %s for reading: %s\n",
-			target.dev_path, strerror(errno));
-		goto fail;
-	}
-	int rret = read_full_fd(rfd, cur_img, target.size);
-	close(rfd);
+	int rret = read_boot_image(&target, cur_img);
 	if (rret != 0) {
 		fprintf(stderr, "ERROR: Failed to read %u B from %s: %s\n",
 			target.size, target.dev_path, strerror(-rret));
@@ -1559,6 +1695,10 @@ int main(int argc, char **argv)
 	       target.dev_path, target.part_name,
 	       target.size / 1024U, target.erasesize / 1024U, target.writesize,
 	       target.writable ? "YES" : "NO(read-only)", target.bad_blocks);
+	if (target.split_off)
+		printf("Split Boot : %s (0x%06x) + %s (0x%06x) -> one 3 MiB logical view\n",
+		       target.dev_path, target.split_off, target.env_dev_path,
+		       target.size - target.split_off);
 	printf("Layout     : %s (Slot A=0x%06x, Slot B=0x%06x, Env=0x%06x[%u KiB], CfgPool=0x%06x[%u KiB])\n",
 	       audit.prof->name, audit.prof->slot_a, audit.prof->slot_b,
 	       audit.env_off, audit.env_size / 1024U,
@@ -1725,6 +1865,8 @@ int main(int argc, char **argv)
 	};
 
 	int wfd = -1;
+	int ewfd = -1;
+	target.env_wfd = -1;
 	if (!target.is_sim) {
 		wfd = open(target.dev_path, O_RDWR);
 		if (wfd < 0) {
@@ -1732,6 +1874,16 @@ int main(int argc, char **argv)
 				target.dev_path, strerror(errno));
 			free_audit_env(&audit);
 			goto fail;
+		}
+		if (target.split_off) {
+			ewfd = open(target.env_dev_path, O_RDWR);
+			if (ewfd < 0) {
+				fprintf(stderr, "ERROR: Failed to open %s O_RDWR: %s\n",
+					target.env_dev_path, strerror(errno));
+				free_audit_env(&audit);
+				goto fail;
+			}
+			target.env_wfd = ewfd;
 		}
 	}
 
@@ -1762,6 +1914,8 @@ int main(int argc, char **argv)
 	}
 	if (wfd >= 0)
 		close(wfd);
+	if (ewfd >= 0)
+		close(ewfd);
 	if (pr != 0) {
 		fprintf(stderr, "ERROR: Programming aborted with err=%d\n", pr);
 		free_audit_env(&audit);
@@ -1791,10 +1945,7 @@ int main(int argc, char **argv)
 			free_audit_env(&audit);
 			goto fail;
 		}
-		int vfd = open(target.dev_path, O_RDONLY);
-		int vr = (vfd >= 0) ? read_full_fd(vfd, final_rb, target.size) : -errno;
-		if (vfd >= 0)
-			close(vfd);
+		int vr = read_boot_image(&target, final_rb);
 		bool ok = (vr == 0 && memcmp(final_rb, want_img, target.size) == 0);
 		free(final_rb);
 		if (!ok) {

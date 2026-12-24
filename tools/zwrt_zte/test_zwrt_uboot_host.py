@@ -142,9 +142,14 @@ def run_tests(uimg_paths: list):
     import subprocess
     import tempfile
 
-    sg_uimg = next((p for p in uimg_paths if os.path.basename(p) == "u-boot-zwrt-sg350h.uimg"), None)
-    g2_uimg = next((p for p in uimg_paths if os.path.basename(p) == "u-boot-zwrt-g7615v2.uimg"), None)
-    g1_uimg = next((p for p in uimg_paths if os.path.basename(p) == "u-boot-zwrt-g7615.uimg"), None)
+    def find_real_uimg(prefix):
+        return next((p for p in uimg_paths
+                     if os.path.basename(p).startswith(prefix)
+                     and "probe" not in os.path.basename(p)), None)
+
+    sg_uimg = find_real_uimg("sg350h-")
+    g2_uimg = find_real_uimg("g7615v2-")
+    g1_uimg = find_real_uimg("g7615-")
     builder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "build_installer.sh")
 
     if sg_uimg and os.path.isfile(builder):
@@ -222,6 +227,48 @@ def run_tests(uimg_paths: list):
                 subprocess.run([builder, "--host", g1_uimg, inst_g1], check=True, stdout=subprocess.DEVNULL)
                 r_soc = subprocess.run([inst_g1, "--sim-file", f_orig, "--check"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 assert r_soc.returncode != 0, "installer failed to reject 132 payload on 133s dump"
+            g100p_uimg = find_real_uimg("g100p_17n3_256m-")
+            if g100p_uimg:
+                inst_g100p = os.path.join(td, "inst-g100p")
+                subprocess.run([builder, "--host", g100p_uimg, inst_g100p], check=True, stdout=subprocess.DEVNULL)
+                f_split0 = os.path.join(td, "g100p_split0.bin")
+                f_split1 = os.path.join(td, "g100p_split1.bin")
+                open(f_split0, "wb").write(stock3[:0x280000])
+                open(f_split1, "wb").write(stock3[0x280000:])
+
+                # The G100P 256M ZWRT layout exposes u-boot (2.5 MiB) + u-boot-env
+                # (0.5 MiB) as two MTDs; the installer must mirror the standard 3 MiB
+                # layout across both without changing the combined image result.
+                r_split = subprocess.run(
+                    [inst_g100p, "--sim-file", f_split0, "--sim-env-file", f_split1, "--check"],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                assert r_split.returncode == 0 and b"Split Boot" in r_split.stdout
+                f_comb = os.path.join(td, "g100p_comb.bin")
+                f_comb_out = os.path.join(td, "g100p_comb_out.bin")
+                f_split_out = os.path.join(td, "g100p_split_out.bin")
+                open(f_comb, "wb").write(stock3)
+                subprocess.run([inst_g100p, "--sim-file", f_comb, "--flash", "--force-bootzpon",
+                                "--sim-out", f_comb_out], check=True, stdout=subprocess.DEVNULL)
+                subprocess.run([inst_g100p, "--sim-file", f_split0, "--sim-env-file", f_split1,
+                                "--flash", "--force-bootzpon", "--sim-out", f_split_out],
+                               check=True, stdout=subprocess.DEVNULL)
+                assert open(f_comb_out, "rb").read() == open(f_split_out, "rb").read()
+
+                split_out = open(f_split_out, "rb").read()
+                open(f_split0, "wb").write(split_out[:0x280000])
+                open(f_split1, "wb").write(split_out[0x280000:])
+                f_split_un = os.path.join(td, "g100p_split_un.bin")
+                subprocess.run([inst_g100p, "--sim-file", f_split0, "--sim-env-file", f_split1,
+                                "--uninstall", "--sim-out", f_split_un],
+                               check=True, stdout=subprocess.DEVNULL)
+                un = open(f_split_un, "rb").read()
+                assert all(b == 0xff for b in un[0x1c0000:0x260000])
+                orig_bootcmd = dict(st.inspect_factory_mtd1(stock3)["env_kv"])["bootcmd"]
+                assert dict(st.inspect_factory_mtd1(un)["env_kv"])["bootcmd"] == orig_bootcmd
+                # Missing the u-boot-env half must be rejected, not silently read past mtd0.
+                r_short = subprocess.run([inst_g100p, "--sim-file", f_split0, "--check"],
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                assert r_short.returncode != 0
             print("  [PASS] C single-binary installer host E2E tests (2m-512k/3m/G76P/uninstall/rollback/guards)")
 
     print("ALL ZWRT U-BOOT HOST REGRESSION TESTS PASSED!")
