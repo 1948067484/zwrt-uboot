@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+/*
+ * Device Tree for ZTE ZXHN F7615TV3 (ZX279133, vid=142)
+ *
+ * Cloned from the F7615MV3 board DTS (same ZX279133 + MT7916 + 3 MiB boot /
+ * 23 MiB RO + 16 MiB kernel + 216 MiB ubi retention layout) and adjusted to
+ * the 2026-12-25 live F7615TV3 probe / boot evidence:
+ *
+ *  - SoC:      ZTE ZXIC ZX279133 (133s, dual Cortex-A53 @ 1000 MHz),
+ *              512 MiB DDR @ 0x80000000, ttyAMA0 @ 115200.
+ *  - Flash:    256 MiB SPI-NAND S35ML02G300 (01:25:01, 2048 B page /
+ *              128 KiB block / 128 B OOB, ecc_mode=2, timing 0x889,
+ *              tail BBT at 0x0ff00000, 0/2048 bad blocks).
+ *              0x00000000..0x00300000  u-boot          3 MiB (RO)
+ *              0x00300000..0x00500000  others          2 MiB (RO)
+ *              0x00500000..0x00900000  parameter tags  4 MiB (RO)
+ *              0x00900000..0x00d00000  wlan            4 MiB (RO, TV3: all 0xFF, no caldata)
+ *              0x00d00000..0x01500000  usercfg         8 MiB (RO)
+ *              0x01500000..0x01700000  dbus            2 MiB (RO)
+ *              0x01700000..0x02700000  kernel         16 MiB (RW, bare FIT)
+ *              0x02700000..0x0ff00000  ubi           216 MiB (RW, linux,ubi)
+ *              0x0ff00000..0x10000000  bbt_reserved    1 MiB (RO tail BBT guard)
+ *              Stock OEM mtdparts also describe framework/framework1/
+ *              kernel1/kernel2/rootfs1/rootfs2/plugin_data above 0x01700000;
+ *              ZWRT keeps the same 0x01700000 fence start as F7615MV3.
+ *  - Boot:     Stock U-Boot V4.3.0P1N24 (2026-01-17), Env CRC32 0xf583dc7d,
+ *              bootcmd "run ub_boot;zxboot", ub_ra/ub_rb = nand read 0x1c0000/
+ *              0x220000, bootargs vid=142 -> board_info_id = <142>.
+ *  - Ethernet: 2.5GbE lan1 on MDIO0 PHY 1 -> XMAC0/XPCS0 (RTL8221B class,
+ *              same MDIO0 address-1 slot as F7615MV3); 3x 1GbE internal GE
+ *              PHYs @ MDIO0 0x0a..0x0d (ID 0x84b95032) -> lan2..lan4.
+ *              PHY reset line / PON TX pad config are inherited from the
+ *              homologous F7615MV3 board DTS until TV3-specific measurements
+ *              are available (TV3 probe read pad 0x10e2006c = 0x228a28a0, so
+ *              the MV3-only 0x228a2890 pad-cfg write is intentionally NOT
+ *              applied here).
+ *  - Front-panel LEDs / RESET key: NOT described yet on purpose. The TV3
+ *              per-pin sweep located 6 LEDs (power gpio0.5, LOS/WAN/WLAN/USB
+ *              gpio4.2..gpio4.5, phone gpio0.2) and RESET gpio0.0 (active low,
+ *              wired to hard reset), PON LED is still unlocated. Until the
+ *              mapping is finalized no gpio-leds / gpio-keys node is added.
+ */
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include "zx279133-xgpon-onu.dtsi"
+
+/ {
+	model = "ZTE ZXHN F7615TV3";
+	compatible = "zte,f7615tv3", "zte,zxhn-f7615tv3", "zte,zx279133";
+
+	reserved-memory {
+		/*
+		 * Carve out a dedicated 32 MiB window at 0x93000000 for Wi-Fi WOE.
+		 */
+		woe_ddr_reserved: buffer@93000000 {
+			reg = <0x0 0x93000000 0x0 0x02000000>;
+			no-map;
+		};
+
+		/* EL3 Secure Monitor / PSCI resident region (OEM patch=9ff70000). */
+		secmon_reserved: buffer@9ff70000 {
+			reg = <0x0 0x9ff70000 0x0 0x00090000>;
+			no-map;
+		};
+	};
+
+	soc {
+		/*
+		 * Hardware metadata for zte-pon-tools, vid=142 (0x8e) taken from
+		 * the stock bootargs captured by the TV3 probe. outerphy_desc_name
+		 * is kept in the OEM RTL8226 family spelling used by F7615MV3.
+		 */
+		bdinfo@0 {
+			compatible = "zxic,zx279133-board", "zxic,zx-board";
+			board_info_id = <0x8e>;
+			board_info_name = "F7615TV3";
+			outerphy_desc_name = "", "phy_RTL8226", "";
+		};
+	};
+};
+
+/*
+ * Release p0-9 (gpio0.10 = optical I2C1 SDA) from inherited &pwm_pins so
+ * strict pinmux does not lock p0-9 to PWM1, keeping p0-13 for CPU PWM.
+ */
+&pwm_pins {
+	pins = "p0-13";
+};
+
+/*
+ * Optical BOSA management on SoC I2C1 pads p0-8 (gpio0.9 = SCL) /
+ * p0-9 (gpio0.10 = SDA); the live TV3 debugfs snapshot shows the same
+ * gpio0.9/0.10 "scl"/"sda" assignment under the MV3 DTB.
+ */
+&pon_i2c {
+	scl-gpios = <&gpio0 9 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+	sda-gpios = <&gpio0 10 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+};
+
+&usb2 {
+	status = "okay";
+};
+
+&mdio0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mdio0_pins>;
+
+	/*
+	 * 2.5GbE PHY at MDIO0 address 1 (RTL8221B class; auto-detected by
+	 * U-Boot/Linux Clause-45 probing, ZX279051 BOM batches included).
+	 * Reset line gpio1.0 inherited from F7615MV3.
+	 */
+	reset-gpios = <&gpio1 0 GPIO_ACTIVE_LOW>;
+	reset-delay-us = <50000>;
+	reset-post-delay-us = <300000>;
+
+	phy_25g: ethernet-phy@1 {
+		compatible = "ethernet-phy-ieee802.3-c45";
+		reg = <0x1>;
+	};
+};
+
+&mdio1 {
+	status = "disabled";
+};
+
+&nppt {
+	label = "lan1";
+	phy-handle = <&phy_25g>;
+};
+
+&direct_ge_ports {
+	port@1 {
+		label = "lan2";
+	};
+
+	port@2 {
+		label = "lan3";
+	};
+
+	port@3 {
+		label = "lan4";
+	};
+};
+
+&pon_port {
+	txp-gpios = <&gpio2 2 GPIO_ACTIVE_LOW>;
+};
+
+&spifc {
+	spi-max-frequency = <50000000>;
+	status = "okay";
+
+	flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		partitions-only;
+		spi-max-frequency = <50000000>;
+		spi-tx-bus-width = <1>;
+		spi-rx-bus-width = <1>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "u-boot";
+				reg = <0x00000000 0x00300000>;
+				read-only;
+			};
+
+			partition@300000 {
+				label = "others";
+				reg = <0x00300000 0x00200000>;
+				read-only;
+			};
+
+			/* TV3 stock mtdparts: parameter tags = 4096k@0x500000 */
+			partition@500000 {
+				label = "parameter tags";
+				reg = <0x00500000 0x00400000>;
+				read-only;
+			};
+
+			/* TV3 stock mtdparts: wlan = 4096k@0x900000 (blank) */
+			partition@900000 {
+				label = "wlan";
+				reg = <0x00900000 0x00400000>;
+				read-only;
+			};
+
+			/* TV3 stock mtdparts: usercfg = 8192k@0xd00000 */
+			partition@d00000 {
+				label = "usercfg";
+				reg = <0x00d00000 0x00800000>;
+				read-only;
+			};
+
+			/* TV3 stock mtdparts: dbus = 2048k@0x1500000 */
+			partition@1500000 {
+				label = "dbus";
+				reg = <0x01500000 0x00200000>;
+				read-only;
+			};
+
+			/*
+			 * ZWRT standard 256 MiB retention layout on TV3: keep all
+			 * 23 MiB factory/boot/BOSA partitions and the trailing 1 MiB
+			 * SPI-NAND BBT region read-only; kernel starts at the stock
+			 * kernel1/rootfs1 offset 0x01700000.
+			 */
+			partition@1700000 {
+				label = "kernel";
+				reg = <0x01700000 0x01000000>;
+			};
+
+			partition@2700000 {
+				label = "ubi";
+				reg = <0x02700000 0x0d800000>;
+				compatible = "linux,ubi";
+			};
+
+			partition@ff00000 {
+				label = "bbt_reserved";
+				reg = <0x0ff00000 0x00100000>;
+				read-only;
+			};
+		};
+	};
+};
+
+&msi0 {
+	status = "okay";
+};
+
+&pcie0 {
+	status = "okay";
+};
+
+&msi1 {
+	status = "okay";
+};
+
+&pcie1 {
+	status = "okay";
+};
+
+&woe {
+	memory-region = <&woe_ddr_reserved>;
+	status = "okay";
+};

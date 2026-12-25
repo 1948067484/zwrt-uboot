@@ -28,6 +28,8 @@
 #include "f7015uv3b.h"
 #elif defined(CONFIG_ZWRT_BOARD_F7615MV3)
 #include "f7615mv3.h"
+#elif defined(CONFIG_ZWRT_BOARD_F7615TV3)
+#include "f7615tv3.h"
 #elif defined(CONFIG_ZWRT_BOARD_F7615MV30)
 #include "f7615mv30.h"
 #elif defined(CONFIG_ZWRT_BOARD_F7615UV3B)
