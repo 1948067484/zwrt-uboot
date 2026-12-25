@@ -215,6 +215,22 @@ define U-Boot/zte_f7615mv3_probe
   UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615mv3-probe
   BUILD_DEVICES:=zte_f7615mv3
 endef
+define U-Boot/zte_f7615tv3
+  NAME:=ZTE ZXHN F7615TV3 (ZX279133)
+  UBOOT_CONFIG:=zte_f7615tv3
+  UBOOT_SHORT_SLUG:=f7615tv3
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615tv3
+  BUILD_DEVICES:=zte_f7615tv3
+endef
+define U-Boot/zte_f7615tv3_probe
+  NAME:=ZTE ZXHN F7615TV3 (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_f7615tv3_probe
+  UBOOT_SHORT_SLUG:=f7615tv3-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615tv3-probe
+  BUILD_DEVICES:=zte_f7615tv3
+endef
 define U-Boot/zte_f7615mv30
   NAME:=ZTE ZXHN F7615MV30 (ZX279133)
   UBOOT_CONFIG:=zte_f7615mv30
@@ -545,6 +561,8 @@ UBOOT_TARGETS := \
 	zte_f7015uv3b_probe \
 	zte_f7615mv3 \
 	zte_f7615mv3_probe \
+	zte_f7615tv3 \
+	zte_f7615tv3_probe \
 	zte_f7615mv30 \
 	zte_f7615mv30_probe \
 	zte_f7615uv3b \

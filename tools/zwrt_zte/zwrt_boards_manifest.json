@@ -2845,6 +2845,178 @@
       ]
     },
     {
+      "slug": "f7615tv3",
+      "vendor": "zte",
+      "raw_model": "f7615tv3",
+      "openwrt_device": "zte_f7615tv3",
+      "is_probe_edition": 0,
+      "is_generic_probe": 0,
+      "target_name": "zte_f7615tv3",
+      "probe_target_name": "zte_f7615tv3_probe",
+      "prod_defconfig": "zte_f7615tv3_defconfig",
+      "probe_defconfig": "zte_f7615tv3_probe_defconfig",
+      "prod_uimg_stem": "f7615tv3-zx279133",
+      "probe_uimg_stem": "f7615tv3-zx279133-probe-ro",
+      "probe_banner_name": "f7615tv3 ZX279133 [PROBE-RO]",
+      "probe_prompt": "F7615TV3-PROBE> ",
+      "covers_variants": [
+        "ZTE ZXHN F7615TV3"
+      ],
+      "kconfig_sym": "ZWRT_BOARD_F7615TV3",
+      "dts_file": "zx279133-zte-f7615tv3.dts",
+      "dts_sha256": "9367d31cecb95a67189d7d4be35ae030962503792a64282019d8a42d803fae75",
+      "uboot_dts_stem": "zx279133-zte-f7615tv3-uboot",
+      "model": "ZTE ZXHN F7615TV3",
+      "compatibles": [
+        "zte,f7615tv3",
+        "zte,zxhn-f7615tv3",
+        "zte,zx279133"
+      ],
+      "soc": "ZX279133",
+      "soc_tag": "zx279133",
+      "is_zx279132": 0,
+      "mtd1_size": 3145728,
+      "stock_env_size": 131072,
+      "nand_page_size": 2048,
+      "ext_phy_mdio_bus": 0,
+      "ext_phy_addr": 1,
+      "has_ext_lan1": 1,
+      "has_ge_port0": 0,
+      "ge0_silk_lan": 1,
+      "bdinfo_vid": 142,
+      "banner_name": "f7615tv3 ZX279133",
+      "prompt": "F7615TV3-UBoot> ",
+      "secmon_start": 2683764736,
+      "dram_top": 2684354560,
+      "lan1_mux_oe_gpio": -1,
+      "lan1_mux_sel_gpio": -1,
+      "lan1_mux_sel_val": 0,
+      "sfc_cs_off": 44,
+      "sfc_cs_mask": 536870912,
+      "has_zx279201": 0,
+      "ssp0_cfg_default": 120,
+      "ssp0_has_p1_1": 1,
+      "primary_xmac": 0,
+      "primary_hw_port": 5,
+      "serdes_lane": 0,
+      "woe_ext_32b": 0,
+      "ge_silk_lan": [
+        2,
+        3,
+        4
+      ],
+      "phy_rst_gpio": 16,
+      "phy_rst_active_low": 1,
+      "phy_rst_release_only": 0,
+      "pad_cfg": [],
+      "led_is_sr": 0,
+      "sr_data_gpio": 23,
+      "sr_clk_gpio": 26,
+      "sr_latch_gpio": 27,
+      "sr_num_leds": 16,
+      "sr_has_map": 0,
+      "sr_role_bits": [
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "sr_named_leds": [],
+      "gpio_leds": [],
+      "keys": [],
+      "reset_key_gpio": -1,
+      "reset_key_active_low": 1,
+      "fence_start": 24117248,
+      "fence_end": 267386880,
+      "ro_hole_start": 0,
+      "ro_hole_end": 0,
+      "ro_hole_count": 0,
+      "has_dts_tail_bbt": 1,
+      "def_kern_off": 24117248,
+      "def_kern_size": 16777216,
+      "def_ubi_off": 40894464,
+      "def_ubi_size": 226492416,
+      "bootmeta_off": 39845888,
+      "has_dedicated_bootmeta": 0,
+      "layout_name": "zwrt-f7615tv3-dts",
+      "user_parts": [
+        {
+          "name": "kernel",
+          "offset": 24117248,
+          "size": 16777216,
+          "dts_read_only": false,
+          "is_ubi": false
+        },
+        {
+          "name": "ubi",
+          "offset": 40894464,
+          "size": 226492416,
+          "dts_read_only": false,
+          "is_ubi": true
+        }
+      ],
+      "ro_parts": [
+        {
+          "name": "u-boot",
+          "offset": 0,
+          "size": 3145728,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "others",
+          "offset": 3145728,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "parameter tags",
+          "offset": 5242880,
+          "size": 4194304,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "wlan",
+          "offset": 9437184,
+          "size": 4194304,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "usercfg",
+          "offset": 13631488,
+          "size": 8388608,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "dbus",
+          "offset": 22020096,
+          "size": 2097152,
+          "dts_read_only": true,
+          "is_ubi": false
+        },
+        {
+          "name": "bbt_reserved",
+          "offset": 267386880,
+          "size": 1048576,
+          "dts_read_only": true,
+          "is_ubi": false
+        }
+      ]
+    },
+    {
       "slug": "f7615mv30",
       "vendor": "zte",
       "raw_model": "f7615mv30",
@@ -7467,6 +7639,17 @@
       "model": "ZTE ZXHN F7615MV3 [Per-Board PROBE-RO]"
     },
     {
+      "slug": "f7615tv3_probe",
+      "board_slug": "f7615tv3",
+      "target_name": "zte_f7615tv3_probe",
+      "defconfig": "zte_f7615tv3_probe_defconfig",
+      "uimg_stem": "f7615tv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7615TV3 [Per-Board PROBE-RO]"
+    },
+    {
       "slug": "f7615mv30_probe",
       "board_slug": "f7615mv30",
       "target_name": "zte_f7615mv30_probe",
@@ -8039,6 +8222,17 @@
       "is_zx279132": 0,
       "is_generic_probe": 0,
       "model": "ZTE ZXHN F7615MV3 [Per-Board PROBE-RO]"
+    },
+    {
+      "slug": "f7615tv3_probe",
+      "board_slug": "f7615tv3",
+      "target_name": "zte_f7615tv3_probe",
+      "defconfig": "zte_f7615tv3_probe_defconfig",
+      "uimg_stem": "f7615tv3-zx279133-probe-ro",
+      "soc": "ZX279133",
+      "is_zx279132": 0,
+      "is_generic_probe": 0,
+      "model": "ZTE ZXHN F7615TV3 [Per-Board PROBE-RO]"
     },
     {
       "slug": "f7615mv30_probe",

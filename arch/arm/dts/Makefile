@@ -1193,6 +1193,7 @@ dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-zte-f7015mv3-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-zte-f7015tv3-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-zte-f7015uv3b-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-zte-f7615mv3-uboot.dtb
+dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-zte-f7615tv3-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-zte-f7615mv30-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-zte-f7615uv3b-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-star-sg350h-uboot.dtb

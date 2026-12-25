@@ -54,6 +54,7 @@ BOARD_ORDER = [
     "f7015tv3",
     "f7015uv3b",
     "f7615mv3",
+    "f7615tv3",
     "f7615mv30",
     "f7615uv3b",
     # Star-net 2m ZX279133 boards
