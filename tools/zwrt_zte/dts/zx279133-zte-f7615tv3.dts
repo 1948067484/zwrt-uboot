@@ -34,15 +34,22 @@
  *              are available (TV3 probe read pad 0x10e2006c = 0x228a28a0, so
  *              the MV3-only 0x228a2890 pad-cfg write is intentionally NOT
  *              applied here).
- *  - Front-panel LEDs / RESET key: NOT described yet on purpose. The TV3
- *              per-pin sweep located 6 LEDs (power gpio0.5, LOS/WAN/WLAN/USB
- *              gpio4.2..gpio4.5, phone gpio0.2) and RESET gpio0.0 (active low,
- *              wired to hard reset), PON LED is still unlocated. Until the
- *              mapping is finalized no gpio-leds / gpio-keys node is added.
+ *  - Front-panel LEDs: NOT described yet on purpose. The TV3 per-pin sweep
+ *              located 6 LEDs (power gpio0.5, LOS/WAN/WLAN/USB gpio4.2..4.5,
+ *              phone gpio0.2) but PON is still unlocated (and mirror/unmirror
+ *              gaps exist on other pins), so no gpio-leds node is added yet.
+ *  - RESET key: gpio0.0, active low, measured pressed 542/532/922 ms in the
+ *              2026-12-25 probe (idle gpio0 DI = 0x01d5, bit0 = 1). Described
+ *              here as gpio-keys "reset" so U-Boot registers BOARD_KEY_ITEMS
+ *              {"reset", 0, 1}, BOARD_RESET_KEY_GPIO = 0 (BOARD_LED_IS_SR = 0,
+ *              so the GPIO 0 strapping guard does not mask it). Pressing the
+ *              key inside the 5 s window enters Web Failsafe; on the Linux
+ *              side it is KEY_RESTART.
  */
 /dts-v1/;
 
 #include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
 #include "zx279133-xgpon-onu.dtsi"
 
 / {
@@ -76,6 +83,18 @@
 			board_info_id = <0x8e>;
 			board_info_name = "F7615TV3";
 			outerphy_desc_name = "", "phy_RTL8226", "";
+		};
+	};
+
+	keys {
+		compatible = "gpio-keys";
+
+		/* Panel RESET key on gpio@10d10000 pin0, low active (probe verified). */
+		button-reset {
+			label = "reset";
+			gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+			debounce-interval = <60>;
 		};
 	};
 };
