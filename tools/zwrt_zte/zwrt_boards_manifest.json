@@ -2864,7 +2864,7 @@
       ],
       "kconfig_sym": "ZWRT_BOARD_F7615TV3",
       "dts_file": "zx279133-zte-f7615tv3.dts",
-      "dts_sha256": "9367d31cecb95a67189d7d4be35ae030962503792a64282019d8a42d803fae75",
+      "dts_sha256": "5f99a0c758cfd38808a947e24dd20a906bb14c9f4682c27bae809b054ef56738",
       "uboot_dts_stem": "zx279133-zte-f7615tv3-uboot",
       "model": "ZTE ZXHN F7615TV3",
       "compatibles": [
@@ -2932,8 +2932,15 @@
       ],
       "sr_named_leds": [],
       "gpio_leds": [],
-      "keys": [],
-      "reset_key_gpio": -1,
+      "keys": [
+        {
+          "name": "reset",
+          "gpio": 0,
+          "active_low": 1,
+          "source": "zwrt-dts"
+        }
+      ],
+      "reset_key_gpio": 0,
       "reset_key_active_low": 1,
       "fence_start": 24117248,
       "fence_end": 267386880,

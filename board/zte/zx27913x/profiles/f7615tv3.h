@@ -47,7 +47,7 @@
 #define BOARD_SR_LATCH_GPIO       27U
 #define BOARD_SR_NUM_LEDS         16U
 #define BOARD_SR_HAS_MAP          0
-#define BOARD_RESET_KEY_GPIO      (-1)
+#define BOARD_RESET_KEY_GPIO      (0)
 #define BOARD_RESET_KEY_ACT_LOW   1
 #define BOARD_FENCE_START         0x01700000U
 #define BOARD_FENCE_START_STR     "0x01700000"
@@ -70,8 +70,8 @@
 #define BOARD_SR_NAMED_ITEMS      { "", 0, -1 }
 #define BOARD_GPIO_LED_COUNT      0U
 #define BOARD_GPIO_LED_ITEMS      { "", 0, 1, 0, -1 }
-#define BOARD_KEY_COUNT           0U
-#define BOARD_KEY_ITEMS           { "", 0, 1 }
+#define BOARD_KEY_COUNT           1U
+#define BOARD_KEY_ITEMS           { "reset", 0U, 1U }
 #define BOARD_USER_PART_COUNT     2U
 #define BOARD_USER_PART_ITEMS     { "kernel", 0x01700000U, 0x01000000U, 0U }, { "ubi", 0x02700000U, 0x0d800000U, 1U }
 #define BOARD_RO_PART_COUNT       7U
