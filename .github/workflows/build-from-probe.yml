@@ -1,0 +1,118 @@
+name: Build NEW board U-Boot from zwrtprobe capture (体检版 / 正式版)
+
+# 只处理"仓库里面没有的"全新机型：把 zwrtprobe v1 日志（base64）喂给
+# tools/zwrt_zte/probe_to_uboot.py，自动生成 DTS + 单板档案 + defconfig，
+# 只编译该新机型（默认体检版 zte_<slug>_probe_defconfig），产物作为 artifact 上传。
+
+on:
+  workflow_dispatch:
+    inputs:
+      vendor:
+        description: '厂商标识（小写字母/数字，如 acme），用于 DTS 文件名 zx279133-<vendor>-<model>.dts'
+        required: true
+        type: string
+      model:
+        description: '型号标识（小写字母/数字/连字符，如 x1），DTS 文件名 zx279133-<vendor>-<model>.dts'
+        required: true
+        type: string
+      probe_log_b64:
+        description: 'zwrtprobe 串口日志（整段日志的 base64，单行；含 === ZWRT-PROBE-BEGIN/END ===）'
+        required: true
+        type: string
+      edition:
+        description: 'probe = 体检版/单板只读探针版（默认）；prod = 正式版；both = 两者都编'
+        required: true
+        type: choice
+        default: probe
+        options:
+          - probe
+          - prod
+          - both
+      mdio_bus:
+        description: '外置 2.5G PHY 所在 MDIO 总线（探针默认只扫 MDIO0；PHY 在 MDIO1 时选 1）'
+        required: false
+        default: '0'
+        type: choice
+        options:
+          - '0'
+          - '1'
+      override_json_b64:
+        description: '可选：单板 override JSON 的 base64（如 nand_page_size / phy_rst_gpio 等）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-new-board:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+            device-tree-compiler \
+            bison flex \
+            libssl-dev libgnutls28-dev uuid-dev \
+            python3-pyelftools python3-setuptools python3-dev swig
+
+      - name: Decode probe capture
+        env:
+          PROBE_LOG_B64: ${{ inputs.probe_log_b64 }}
+          OVERRIDE_B64: ${{ inputs.override_json_b64 }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/newboard"
+          printf '%s' "$PROBE_LOG_B64" | base64 -d > "$RUNNER_TEMP/newboard/probe.log"
+          if [ -n "$OVERRIDE_B64" ]; then
+            printf '%s' "$OVERRIDE_B64" | base64 -d > "$RUNNER_TEMP/newboard/override.json"
+          fi
+          wc -c "$RUNNER_TEMP/newboard/probe.log"
+          tail -3 "$RUNNER_TEMP/newboard/probe.log"
+
+      - name: Generate new board + build requested edition
+        env:
+          CROSS_COMPILE: aarch64-linux-gnu-
+          VENDOR: ${{ inputs.vendor }}
+          MODEL: ${{ inputs.model }}
+          EDITION: ${{ inputs.edition }}
+          MDIO_BUS: ${{ inputs.mdio_bus }}
+        run: |
+          set -euo pipefail
+          EXTRA=()
+          if [ -n "${MDIO_BUS:-}" ]; then EXTRA+=(--mdio-bus "$MDIO_BUS"); fi
+          if [ -f "$RUNNER_TEMP/newboard/override.json" ]; then
+            EXTRA+=(--override-json "$RUNNER_TEMP/newboard/override.json")
+          fi
+          python3 tools/zwrt_zte/probe_to_uboot.py \
+            --log "$RUNNER_TEMP/newboard/probe.log" \
+            --vendor "$VENDOR" --model "$MODEL" \
+            --edition "$EDITION" \
+            --out-dir out_newboard \
+            --jobs "$(nproc)" \
+            "${EXTRA[@]}" | tee out_newboard.log
+
+      - name: Collect board-support patch + artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p stage
+          git add -A -- . ':!out_newboard' ':!out_newboard.log'
+          git diff --cached --binary > stage/new-board-support.patch || true
+          git reset -q
+          cp out_newboard/*.uimg out_newboard/*.json out_newboard.log stage/ 2>/dev/null || true
+          ls -la stage
+          du -sh stage
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zwrt-newboard-${{ inputs.vendor }}-${{ inputs.model }}-${{ github.run_number }}
+          path: stage/
+          retention-days: 30

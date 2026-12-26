@@ -300,6 +300,8 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py out/u-boot-zwrt-*.uimg
    ```
    > 采集到的串口日志可直接喂给 `python3 tools/zwrt_zte/parse_zwrtprobe_log.py <串口日志.txt>` 辅助核对引脚复用、MDIO 总线及分区参数。
 
+> **一站式（只处理仓库里没有的全新机型）**：`python3 tools/zwrt_zte/probe_to_uboot.py --log <串口日志> --vendor <vendor> --model <model>` 会把第 2~4 步自动串起来——CRC32 校验 → 合成 DTS 草案（按键/LED/分区/PAD/SSP0/MDIO PHY）→ 生成单板档案/defconfig/manifest → **只编译这台新机型**（默认体检版/单板只读探针版 `zte_<slug>_probe_defconfig`；`--edition prod` 编正式版，`--edition both` 都编），并校验 `.uimg` 体积（≤256 KiB）与 uImage 头/CRC。仓库已有的 31 款机型会被明确拒绝。2.5G PHY 在 MDIO1 时加 `--mdio-bus 1`；需要 `nand_page_size`/`phy_rst_gpio` 等特例时用 `--override-json`（或 `--nand-page-size 4096`）。云编译入口：GitHub Actions 的 "Build NEW board U-Boot from zwrtprobe capture" 工作流（`.github/workflows/build-from-probe.yml`，`workflow_dispatch` 输入 vendor/model/base64 探针日志），只上传该新机型的 `.uimg`、报告与 `new-board-support.patch`。
+
 ### 第 3 步：生成分离式单板配置（支持 DTS 自动生成与纯手写两种方式）
 
 #### 方式 A：从 ZWRT / OpenWrt `.dts` 一键生成（推荐）
