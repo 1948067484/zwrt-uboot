@@ -73,6 +73,18 @@ def verify_uimage(path: str) -> dict:
     }
 
 
+def verify_arm64_elf(path: str) -> dict:
+    raw = open(path, "rb").read()
+    if len(raw) < 64 or raw[:4] != b"\x7fELF":
+        raise ValueError(f"{path}: not an ELF binary")
+    if raw[4] != 2 or raw[5] != 1:
+        raise ValueError(f"{path}: not a 64-bit little-endian ELF")
+    e_machine = struct.unpack_from("<H", raw, 18)[0]
+    if e_machine != 183:
+        raise ValueError(f"{path}: ELF machine {e_machine} != AArch64 (183)")
+    return {"size": len(raw), "sha256": sha256_file(path), "e_machine": e_machine}
+
+
 def manifest_known_slugs(manifest: dict) -> set:
     out = set()
     for key in ("boards", "per_board_probe_targets", "generic_probe_targets", "probe_targets"):
@@ -271,13 +283,38 @@ def main() -> int:
             info = verify_uimage(uimg)
             print(f"[probe-to-uboot] {'体检版' if edition == 'probe' else '正式版'} uImage OK: {uimg} "
                   f"({info['size']} B, headroom {info['headroom']} B, name={info['name']!r})")
-            artifacts.append({
+            art = {
                 "edition": edition,
                 "defconfig": f"configs/{defconfig}",
                 "uimg": uimg,
                 "uimg_sha256": sha256_file(uimg),
                 **info,
-            })
+            }
+            if edition == "prod":
+                # 正式版: also build the single-binary ARM64 installer (--check / --flash)
+                installer = os.path.join(out_dir, f"zwrt-uboot-install-{slug}")
+                inst_env = dict(env)
+                cc = env.get("CROSS_COMPILE", "")
+                if cc:
+                    inst_env.setdefault("STRIP", cc + "strip")
+                inst_log = os.path.join(out_dir, "build_installer.log")
+                inst_cmd = [
+                    "bash", os.path.join(uboot_root, "tools/zwrt_zte/build_installer.sh"),
+                    "--cc", (cc + "gcc") if cc else "aarch64-linux-gnu-gcc",
+                    "--board", slug, "--soc", soc_tag, uimg, installer,
+                ]
+                with open(inst_log, "w", encoding="utf-8") as logf:
+                    rr = subprocess.run(inst_cmd, cwd=uboot_root, env=inst_env, stdout=logf, stderr=subprocess.STDOUT)
+                if rr.returncode != 0 or not os.path.isfile(installer):
+                    print(f"ERROR: 正式版安装器打包失败，见 {inst_log}", file=sys.stderr)
+                    print(open(inst_log, encoding="utf-8", errors="replace").read()[-1500:], file=sys.stderr)
+                    return 5
+                einfo = verify_arm64_elf(installer)
+                art["installer"] = installer
+                art["installer_sha256"] = einfo["sha256"]
+                art["installer_size"] = einfo["size"]
+                print(f"[probe-to-uboot] 安装器 OK: {installer} ({einfo['size']} B, ARM64 static ELF)")
+            artifacts.append(art)
 
     # 4) Report generated board-support files (what to commit / PR)
     board_files = [
@@ -305,8 +342,9 @@ def main() -> int:
     open(summary_p, "w", encoding="utf-8").write(json.dumps(summary, indent=2, ensure_ascii=False) + "\n")
     print(f"[probe-to-uboot] summary: {summary_p}")
     if not args.skip_build:
-        print("[probe-to-uboot] 真机验证建议：用 TTL 串口在原厂 U-Boot 下 `tftpboot 0x81000000 <体检版.uimg>` 纯内存启动（0 写入 Flash），"
-              "核对串口横幅/提示符、LED、Reset 键、2.5G/千兆口与 WebUI。")
+        print("[probe-to-uboot] 真机验证建议：先用 TTL 串口在原厂 U-Boot 下 `tftpboot 0x81000000 <体检版.uimg>` 纯内存启动（0 写入 Flash），"
+              "核对串口横幅/提示符、LED、Reset 键、2.5G/千兆口与 WebUI；正式版安装器先在设备原厂 Linux 上跑 `--check`，"
+              "再把备份的 mtd1 拉回电脑后执行 `--flash --backup <path>`。")
     return 0
 
 
