@@ -60,6 +60,7 @@ jobs:
             gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
             device-tree-compiler \
             bison flex \
+            binutils-aarch64-linux-gnu \
             libssl-dev libgnutls28-dev uuid-dev \
             python3-pyelftools python3-setuptools python3-dev swig
 
@@ -107,6 +108,7 @@ jobs:
           git diff --cached --binary > stage/new-board-support.patch || true
           git reset -q
           cp out_newboard/*.uimg out_newboard/*.json out_newboard.log stage/ 2>/dev/null || true
+          cp out_newboard/zwrt-uboot-install-* stage/ 2>/dev/null || true
           ls -la stage
           du -sh stage
 
