@@ -92,6 +92,14 @@ def analyze_probe_lines(body_lines: list, slug_override: str = None) -> dict:
         if tag == "ENV" and " val=" in rest and rest.startswith("key="):
             k_part, v_part = rest.split(" val=", 1)
             kv = {"key": k_part[4:], "val": v_part}
+        elif tag == "STOCK_FDT":
+            # model= / compatible= may contain spaces; parse them by anchor instead of splitting tokens.
+            kv = parse_kv_tokens(rest)
+            m = re.search(r"^(?:.*\s)?model=(.*?)(?:\s+compatible=(.*))?$", rest)
+            if m:
+                kv["model"] = m.group(1)
+                if m.group(2) is not None:
+                    kv["compat"] = m.group(2)
         else:
             kv = parse_kv_tokens(rest)
         by_tag.setdefault(tag, []).append(kv)
@@ -205,47 +213,98 @@ def analyze_probe_lines(body_lines: list, slug_override: str = None) -> dict:
     }
 
 
-def synthesize_zwrt_dts(rep: dict) -> str:
+def _key_code(name: str) -> int:
+    n = name.lower()
+    if "reset" in n or "restore" in n:
+        return 0x198
+    if "wps" in n:
+        return 0x211
+    if "wlan" in n or "wifi" in n or "rfkill" in n:
+        return 0xf7
+    return 0x211
+
+
+def _node_safe(name: str, prefix: str) -> str:
+    t = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "node"
+    if not t.startswith(prefix + "-"):
+        t = prefix + "-" + t
+    return t
+
+
+def synthesize_zwrt_dts(rep: dict, vendor: str = None, model: str = None,
+                        slug: str = None, mdio_bus: int = None) -> str:
     is_132 = rep["is_zx279132"]
     soc_tag = "zx279132" if is_132 else "zx279133"
     dtsi = f"{soc_tag}-xgpon-onu.dtsi"
-    slug = rep["slug"]
-    model_s = rep["stock_fdt_model"] if rep["stock_fdt_model"] not in ("none", "unknown") else f"ZTE {slug.upper()}"
+    vendor = (vendor or "new").lower()
+    slug = slug or rep["slug"]
+    compat = f"{vendor},{slug}"
+    model_s = model or (
+        rep["stock_fdt_model"] if rep["stock_fdt_model"] not in ("none", "unknown") else f"{vendor.upper()} {slug.upper()}"
+    )
+    model_s = model_s.replace('"', "'")
     c45s = rep["lan1_2g5"]["c45_phys"]
-    phy_addr = c45s[0]["addr"] if c45s else 1
-    phy_compat = c45s[0]["compatible"] if c45s else "ethernet-phy-ieee802.3-c45"
-    phy_comment = c45s[0]["model"] if c45s else "TODO: verify C45 PHY on MDIO0"
 
     pad_block = "\n".join(f"\t\t{x['offset']} {x['value']}" for x in rep["pad_cfg"])
 
     key_nodes = []
-    if rep["captured_key_edge_gpios"]:
+    if rep["fdt_keys"]:
+        seen = set()
+        for k in rep["fdt_keys"]:
+            g = int(k["gpio"])
+            if g in seen:
+                continue
+            seen.add(g)
+            nm = k["name"]
+            fl = "GPIO_ACTIVE_LOW" if k["active_low"] else "GPIO_ACTIVE_HIGH"
+            key_nodes.append(
+                f"\t\t{_node_safe(nm, 'button')} {{\n"
+                f"\t\t\t/* Extracted from STOCK_FDT /keys */\n"
+                f"\t\t\tlabel = \"{nm}\";\n"
+                f"\t\t\tlinux,code = <0x{_key_code(nm):x}>;\n"
+                f"\t\t\tgpios = <&gpio{g >> 4} {g & 15} {fl}>;\n"
+                f"\t\t}};"
+            )
+    elif rep["captured_key_edge_gpios"]:
         for idx, g in enumerate(rep["captured_key_edge_gpios"]):
             nm = "reset" if idx == 0 else f"btn{idx}"
             key_nodes.append(
-                f"\t\tbutton-{nm} {{\n"
+                f"\t\t{_node_safe(nm, 'button')} {{\n"
                 f"\t\t\t/* Verified from live zwrtprobe KEY_EDGE GPIO {g} (bank {g >> 4}, pin {g & 15}) */\n"
                 f"\t\t\tlabel = \"{nm}\";\n"
-                f"\t\t\tlinux,code = <{0x198 if nm == 'reset' else 0x211}>;\n"
+                f"\t\t\tlinux,code = <0x{_key_code(nm):x}>;\n"
                 f"\t\t\tgpios = <&gpio{g >> 4} {g & 15} GPIO_ACTIVE_LOW>;\n"
-                f"\t\t}};"
-            )
-    elif rep["fdt_keys"]:
-        for k in rep["fdt_keys"]:
-            g = k["gpio"]
-            fl = "GPIO_ACTIVE_LOW" if k["active_low"] else "GPIO_ACTIVE_HIGH"
-            key_nodes.append(
-                f"\t\tbutton-{k['name']} {{\n"
-                f"\t\t\t/* Extracted from STOCK_FDT /keys */\n"
-                f"\t\t\tlabel = \"{k['name']}\";\n"
-                f"\t\t\tlinux,code = <0x198>;\n"
-                f"\t\t\tgpios = <&gpio{g >> 4} {g & 15} {fl}>;\n"
                 f"\t\t}};"
             )
     keys_dts = (
         "\tgpio-keys {\n\t\tcompatible = \"gpio-keys\";\n" + "\n".join(key_nodes) + "\n\t};\n"
         if key_nodes
         else "\t/* TODO: Run `zwrtprobe keys` while pressing buttons to populate gpio-keys */\n"
+    )
+
+    led_nodes = []
+    seen_led = set()
+    for led in rep.get("fdt_leds") or []:
+        if "name" not in led or "gpio" not in led:
+            continue
+        g = int(led["gpio"])
+        if g in seen_led:
+            continue
+        seen_led.add(g)
+        nm = led["name"]
+        al = int(led.get("act_low", "1")) == 1
+        fl = "GPIO_ACTIVE_LOW" if al else "GPIO_ACTIVE_HIGH"
+        led_nodes.append(
+            f"\t\t{_node_safe(nm, 'led')} {{\n"
+            f"\t\t\t/* Extracted from STOCK_FDT /leds */\n"
+            f"\t\t\tfunction = \"{nm}\";\n"
+            f"\t\t\tgpios = <&gpio{g >> 4} {g & 15} {fl}>;\n"
+            f"\t\t}};"
+        )
+    leds_dts = (
+        "\tleds {\n\t\tcompatible = \"gpio-leds\";\n" + "\n".join(led_nodes) + "\n\t};\n"
+        if led_nodes
+        else ""
     )
 
     parts_src = rep["fdt_partitions"] or [
@@ -283,6 +342,23 @@ def synthesize_zwrt_dts(rep: dict) -> str:
 }};
 """
 
+    bus = 0 if mdio_bus is None else int(mdio_bus)
+    if c45s:
+        phy_addr = c45s[0]["addr"]
+        phy_compat = c45s[0]["compatible"]
+        phy_comment = c45s[0]["model"]
+        mdio_dts = f"""&mdio{bus} {{
+\tstatus = "okay";
+\tphy2g5: ethernet-phy@{phy_addr:x} {{
+\t\t/* {phy_comment} */
+\t\tcompatible = "{phy_compat}", "ethernet-phy-ieee802.3-c45";
+\t\treg = <0x{phy_addr:x}>;
+\t}};
+}};
+"""
+    else:
+        mdio_dts = "/* TODO: no C45 2.5G PHY captured; verify MDIO bus with zwrtnet (default DTS uses MDIO0) */\n"
+
     return f"""// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
 /*
  * Auto-synthesized ZWRT Device-Tree Draft from CRC32-verified `zwrtprobe` v1 capture
@@ -291,29 +367,21 @@ def synthesize_zwrt_dts(rep: dict) -> str:
  */
 /dts-v1/;
 
+#include <dt-bindings/gpio/gpio.h>
 #include "{dtsi}"
 
 / {{
 \tmodel = "{model_s}";
-\tcompatible = "zte,{slug}", "zte,{soc_tag}";
+\tcompatible = "{compat}", "zte,{soc_tag}";
 
-{keys_dts}}};
+{keys_dts}{leds_dts}}};
 
 &pinctrl {{
 \tzte,pad-cfg = <
 {pad_block}
 \t>;
 }};
-{ssp_dts}
-&mdio0 {{
-\tstatus = "okay";
-\tphy2g5: ethernet-phy@{phy_addr:x} {{
-\t\t/* {phy_comment} */
-\t\tcompatible = "{phy_compat}", "ethernet-phy-ieee802.3-c45";
-\t\treg = <0x{phy_addr:x}>;
-\t}};
-}};
-
+{ssp_dts}{mdio_dts}
 &uni_serdes {{
 \tstatus = "okay";
 \tzte,serdes-lane = <{rep['lan1_2g5']['serdes_lane']}>;
