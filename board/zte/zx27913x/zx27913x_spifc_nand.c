@@ -219,6 +219,38 @@ static u32  g_2m_slot_b_off  = (BOARD_STOCK_ENV_SIZE == 0x00080000U) ? 0x0012000
 static u32  g_2m_cfg_off     = (BOARD_STOCK_ENV_SIZE == 0x00080000U) ? 0x00160000U : 0x001a0000U;
 static u32  g_2m_cfg_size    = (BOARD_STOCK_ENV_SIZE == 0x00080000U) ? 0x00020000U : 0x00060000U;
 static u32  g_2m_env_size    = BOARD_STOCK_ENV_SIZE;
+static bool g_tail_slot_active;
+
+static bool zx_2m_page_is_all_ff(const u8 *buf, u32 len)
+{
+	u32 i;
+
+	for (i = 0; i < len; i++) {
+		if (buf[i] != 0xffU)
+			return false;
+	}
+	return true;
+}
+
+static bool zx_2m_page_is_valid_uimg(const u8 *pg)
+{
+	u32 mg, hcrc, isz, ld, ep;
+	u8 hdr[64];
+
+	mg = be32_to_cpup((const __be32 *)(pg + 0));
+	if (mg != 0x27051956U)
+		return false;
+	hcrc = be32_to_cpup((const __be32 *)(pg + 4));
+	isz  = be32_to_cpup((const __be32 *)(pg + 12));
+	ld   = be32_to_cpup((const __be32 *)(pg + 16));
+	ep   = be32_to_cpup((const __be32 *)(pg + 20));
+	if (isz < 0x1000U || isz > (UBOOT_SLOT_SIZE - 64U) ||
+	    ld != ZWRT_UBOOT_TEXT_BASE || ep != ZWRT_UBOOT_TEXT_BASE)
+		return false;
+	memcpy(hdr, pg, sizeof(hdr));
+	memset(hdr + 4, 0, 4);
+	return crc32(0, hdr, sizeof(hdr)) == hcrc;
+}
 
 static void zx_ensure_2m_env_probed(void)
 {
@@ -295,6 +327,55 @@ static void zx_ensure_2m_env_probed(void)
 		g_2m_env_size   = 0x00040000U;
 		g_2m_layout_ok  = true;
 	}
+
+	/*
+	 * Tail-slot layout detection (HX5-9saLite stock Stage-2 ends at 0x126660 so the
+	 * classic 2m-512k Slot A/Slot B cannot be used): the only free 256 KiB window is
+	 * [0x140000, 0x180000), which aliases the 2m-512k config pool block [0x160000, 0x180000).
+	 * Keep classic 2m-512k whenever 0x0e0000 or 0x120000 already holds a valid ZWRT uImage.
+	 * Otherwise switch to single tail-slot (Slot A = Slot B = 0x140000, cfg pool disabled)
+	 * when either 0x140000 holds a verified ZWRT uImage (deployed) or both 0x0e0000 & 0x120000
+	 * hold non-FF factory Stage-2 while 0x140000 is virgin 0xFF (TTL RAM-boot on stock flash).
+	 */
+	if (g_2m_layout_ok && g_2m_env_size == 0x00080000U &&
+	    g_2m_cfg_off == 0x00160000U) {
+		u8 ecc = 0;
+		bool a_ok = false, a_ff = false, a_uimg = false;
+		bool b_ok = false, b_ff = false, b_uimg = false;
+
+		if (!zx_spifc_read_page_raw(0x000e0000U / SPINAND_PAGE_SIZE, pg, 0, sizeof(pg), &ecc) &&
+		    ecc != 2) {
+			a_ok = true;
+			a_ff = zx_2m_page_is_all_ff(pg, sizeof(pg));
+			a_uimg = !a_ff && zx_2m_page_is_valid_uimg(pg);
+		}
+		if (!zx_spifc_read_page_raw(0x00120000U / SPINAND_PAGE_SIZE, pg, 0, sizeof(pg), &ecc) &&
+		    ecc != 2) {
+			b_ok = true;
+			b_ff = zx_2m_page_is_all_ff(pg, sizeof(pg));
+			b_uimg = !b_ff && zx_2m_page_is_valid_uimg(pg);
+		}
+		if (!a_uimg && !b_uimg &&
+		    !zx_spifc_read_page_raw(0x00140000U / SPINAND_PAGE_SIZE, pg, 0, sizeof(pg), &ecc) &&
+		    ecc != 2) {
+			bool t_ff = zx_2m_page_is_all_ff(pg, sizeof(pg));
+			bool t_uimg = !t_ff && zx_2m_page_is_valid_uimg(pg);
+
+			if (t_uimg || (a_ok && b_ok && !a_ff && !b_ff && t_ff)) {
+				g_2m_slot_a_off = 0x00140000U;
+				g_2m_slot_b_off = 0x00140000U;
+				g_2m_cfg_off = 0;
+				g_2m_cfg_size = 0;
+				g_tail_slot_active = true;
+			}
+		}
+	}
+}
+
+bool zx_mtd1_tail_slot_active(void)
+{
+	zx_ensure_2m_env_probed();
+	return g_tail_slot_active;
 }
 
 u32 zx_mtd1_slot_a_off(void)     { zx_ensure_2m_env_probed(); return g_2m_slot_a_off; }
@@ -1206,6 +1287,8 @@ static u32 zx_cfg_pool_probe_blks(u32 out_blks[3])
 #endif
 #if BOARD_MTD1_SIZE == 0x00200000U
 	if (!zx_mtd1_layout_verified())
+		return 0;
+	if (g_tail_slot_active)
 		return 0;
 #endif
 	/*
@@ -3223,6 +3306,8 @@ static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf)
 	for (i = 0; i < 2; i++) {
 		u32 s_pg = slot_offs[i] / SPINAND_PAGE_SIZE;
 		u32 s_blk = slot_offs[i] / SPINAND_BLK_SIZE, b;
+		if (i == 1 && slot_offs[1] == slot_offs[0])
+			continue;
 		for (b = 0; b < UBOOT_SLOT_BLKS; b++) {
 			if (zx_spifc_block_is_bad(s_blk + b)) {
 				printf("zwrt_slot: slot %u has bad blk\n", i);
@@ -3239,7 +3324,8 @@ static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf)
 			u32 ld  = be32_to_cpup((const __be32 *)(pg_buf + 16));
 			u32 ep  = be32_to_cpup((const __be32 *)(pg_buf + 20));
 			if (mg != 0x27051956U || ld != ZWRT_UBOOT_TEXT_BASE ||
-			    ep != ZWRT_UBOOT_TEXT_BASE || 64U + dsz > UBOOT_SLOT_SIZE) {
+			    ep != ZWRT_UBOOT_TEXT_BASE ||
+			    dsz < 0x1000U || dsz > (UBOOT_SLOT_SIZE - 64U)) {
 				printf("zwrt_slot: slot %u bad uimg hdr (mg=0x%x dsz=%u ld=0x%x)\n",
 				       i, mg, dsz, ld);
 				return false;
@@ -3301,6 +3387,9 @@ int zwrt_update_uboot_slots(const u8 *uimg, u32 len, u8 slot_mask)
 		u32 b, p_idx;
 
 		if (!(slot_mask & slot_bits[s]))
+			continue;
+		/* Single-slot tail layout aliases Slot A and Slot B: skip only if s==0 already wrote it */
+		if (s == 1 && (slot_mask & slot_bits[0]) && slot_offs[1] == slot_offs[0])
 			continue;
 
 		g_slot_unlock_min_page = base_off / SPINAND_PAGE_SIZE;
