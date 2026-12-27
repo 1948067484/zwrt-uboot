@@ -72,20 +72,26 @@
  * slots @ 0x0e0000/0x120000, cfg @ 0x160000) vs 2m-128k (128 KiB stock Env @ 0x180000,
  * slots @ 0x100000/0x140000, cfg @ 0x1a0000), failing closed if stock Env CRC32 is unverified.
  */
-u32  zx_mtd1_slot_a_off(void);
-u32  zx_mtd1_slot_b_off(void);
-u32  zx_mtd1_cfg_pool_off(void);
-u32  zx_mtd1_cfg_pool_size(void);
-u32  zx_mtd1_stock_env_size(void);
-bool zx_mtd1_layout_verified(void);
-bool zx_mtd1_tail_slot_active(void);
-#define UBOOT_SLOT_A_OFF         zx_mtd1_slot_a_off()
-#define UBOOT_SLOT_B_OFF         zx_mtd1_slot_b_off()
+struct zx_mtd1_layout {
+	u32  slot_a;
+	u32  slot_b;
+	u32  cfg_off;
+	u32  cfg_size;
+	u32  env_size;
+	bool probed;
+	bool verified;
+	bool tail_slot;
+};
+const struct zx_mtd1_layout *zx_mtd1_layout(void);
+static inline bool zx_mtd1_layout_verified(void)  { return zx_mtd1_layout()->verified; }
+static inline bool zx_mtd1_tail_slot_active(void) { return zx_mtd1_layout()->tail_slot; }
+#define UBOOT_SLOT_A_OFF         (zx_mtd1_layout()->slot_a)
+#define UBOOT_SLOT_B_OFF         (zx_mtd1_layout()->slot_b)
 #define UBOOT_SLOT_SIZE          0x00040000U
 #define UBOOT_STOCK_ENV_OFF      0x00180000U
-#define UBOOT_STOCK_ENV_SIZE     zx_mtd1_stock_env_size()
-#define ZWRT_CFG_POOL_OFF        zx_mtd1_cfg_pool_off()
-#define ZWRT_CFG_POOL_SIZE       zx_mtd1_cfg_pool_size()
+#define UBOOT_STOCK_ENV_SIZE     (zx_mtd1_layout()->env_size)
+#define ZWRT_CFG_POOL_OFF        (zx_mtd1_layout()->cfg_off)
+#define ZWRT_CFG_POOL_SIZE       (zx_mtd1_layout()->cfg_size)
 #elif BOARD_NAND_PAGE_SIZE == 4096U
 /* 3 MiB u-boot partition on 4 KiB-page / 256 KiB-PEB SPI-NAND (e.g. G100):
  * PEB 7 (0x1c0000) Slot A, PEB 8 (0x200000) Slot B, PEB 10 (0x280000) 256K stock Env,
@@ -133,6 +139,7 @@ static inline bool zx_mtd1_tail_slot_active(void) { return false; }
 #define ZWRT_WARM_COOKIE_ADDR      (BOARD_DRAM_TOP - 0x80UL)
 #else
 #define ZWRT_WARM_COOKIE_ADDR      0x8fafff80UL
+#define ZWRT_WARM_COOKIE_NODE      "zwrt-warm-cookie@8faff000"
 #endif
 #define ZWRT_WARM_COOKIE_ALT_ADDR  0x8fafff80UL
 #define ZWRT_WARM_COOKIE_MAGIC     0x53595a48U /* "SYZH" */

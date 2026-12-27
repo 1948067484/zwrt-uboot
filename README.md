@@ -96,7 +96,7 @@ rmmod mtd-rw
 2. **网络远程拦截（免起身按按键）**：
    - 5 秒窗口内插着 LAN 网线时，U-Boot 会自动监听 **UDP 端口 `:37541`** 拦截包，无需触碰机身按键。
 3. **零磨损 Warm-Cookie 热重启**：
-   - Linux 下可向 `/chosen/zwrt,warm-cookie` 对应保留物理地址（`ZX279133`: `0x8f9fff80`，自动注入 `/reserved-memory` `no-map`；`ZX279132`: `0x9fffff80`）写入 `"SYZH"` 标记后 `reboot`，下次重启零 Flash 写入直进 WebUI。
+   - Linux 下可向 `/chosen/zwrt,warm-cookie` 对应保留物理地址（`ZX279133`: `0x8fafff80`，自动注入 `/reserved-memory` `no-map`；`ZX279132`: `0x9fffff80`）写入 `"SYZH"` 标记后 `reboot`，下次重启零 Flash 写入直进 WebUI。
 4. **TTL 串口打断与手动启动**：
    - 在 5 秒 LOS 闪烁窗口内，TTL 串口按 **Enter / 空格**（或任意可见字符）直接进入 WebUI Failsafe，按 **`Ctrl-C`** 直接退回 U-Boot CLI；也可在 CLI 中手动输入 `httpd`。
 5. **只读探针版（`*_probe`）**：
@@ -396,8 +396,8 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
   - `Skyworth SK-D849L`（`zte_sk_d849l`：`ZX279133` + 256 MiB `W25N02KVZEIR` SPI-NAND + `2m` + **4× 内部 GE PHY `0x0a..0x0d`（MDIO0），无 2.5G 外置 PHY**，`has_ext_lan1=0` / `has_ge_port0=1` / `gephy_led_polar_inv=1`，12 路 GPIO LED，reset(IO0) + WPS(IO23) 键）：单文件安装器双槽刷写（原厂 S1/S2 不动）、冷启内置 GE 网口通信、Web/Telnet 与链式引导原厂 4.19.136 Linux（自动启用 `zxic,zx-spifc` 挂载 15 个动态分区）全通过。
 
 - **🧪 已按同族硬件推演适配并通过编译/宿主仿真，待真机 TTL 内存首测反馈**：
-  > **⚠️ 未经实机证实的机器请务必优先由有 TTL 串口的条件按「四、TTL 串口零风险测试教程」执行 `tftpboot 0x81000000` 纯内存测试（0 字节写 Flash）**，确认 Flash 识别、全网口/WebUI 与引导 Linux 均正常后再执行 `--flash`；若已刷入但无法进 Web，按 **「四.5」** 在原厂 U-Boot TTL 读取 `ub_orig_bootcmd` 即可秒级还原。
-  - **中兴 ZTE `ZX279133` `3m` 系列（10 款）**：
+  > **⚠️ 未经实机证实的机器请务必优先由有 TTL 串口的条件按「四、TTL 串口零风险测试教程」执行 `tftpboot 0x89200000` 纯内存测试（0 字节写 Flash）**，确认 Flash 识别、全网口/WebUI 与引导 Linux 均正常后再执行 `--flash`；若已刷入但无法进 Web，按 **「四.5」** 在原厂 U-Boot TTL 读取 `ub_orig_bootcmd` 即可秒级还原。
+  - **中兴 ZTE `ZX279133` `3m` 系列（11 款）**：
     - `ZX279201` 架构：`zte_g7615v2`（G7615V2）、`zte_g7715v5`（G7715V5）、`zte_g7611v2`（G7611V2，4×片内千兆 `0x0a..0x0d`）、`zte_g100s_17n3`（G100S-17N3，512 MiB 4K 页 / 256K 块 + 独立 `u-boot-env`，默认锁死 `mtd1` 写操作仅开放 TTL 纯内存测试）
     - 直连 2.5G XMAC0 架构：`zte_f7005tv3`、`zte_f7015mv3`、`zte_f7015tv3`、`zte_f7015uv3b`、`zte_f7615mv3`、`zte_f7615mv30`、`zte_f7615uv3b`
   - **星网锐捷 Star-net `ZX279133` `2m` 系列（2 款，运行时自动识别 `2m-512k`/`2m-128k` 原厂 Env + 双段 RO 空洞保护）**：
