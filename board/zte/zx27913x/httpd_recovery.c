@@ -970,48 +970,115 @@ static noinline int exec_cli_captured(const char *cmd, char *out_buf, size_t out
 	return rc;
 }
 
-/* --- Stock ZTE mtd1/boot Environment Inspector & CRC32 Signer (3M / 2M / 2M-512K) --- */
-static const char g_ub_chain_nul[] =
-#if BOARD_MTD1_SIZE == 0x00200000U && BOARD_STOCK_ENV_SIZE == 0x00080000U
-	"ub_ra=nand read 89200000 e0000 40000\0"
-	"ub_rb=nand read 89200000 120000 40000\0"
-#elif BOARD_MTD1_SIZE == 0x00200000U
-	"ub_ra=nand read 89200000 100000 40000\0"
-	"ub_rb=nand read 89200000 140000 40000\0"
-#elif BOARD_NAND_PAGE_SIZE == 4096U
-	"ub_ra=nand read 89200000 1c0000 40000\0"
-	"ub_rb=nand read 89200000 200000 40000\0"
-#else
-	"ub_ra=nand read 89200000 1c0000 40000\0"
-	"ub_rb=nand read 89200000 220000 40000\0"
-#endif
-	"ub_v=bootm start 89200000\0"
-	"ub_l=bootm loados\0"
-#if BOARD_MTD1_SIZE == 0x00200000U && BOARD_STOCK_ENV_SIZE == 0x00080000U
-	"ub_go=dcache flush; icache flush; bootm go wps\0"
-#else
-	"ub_go=dcache flush; icache flush; go 81000000 wps\0"
-#endif
-	"ub_a=run ub_ra ub_v ub_l ub_go\0"
-	"ub_b=run ub_rb ub_v ub_l ub_go\0"
-	"ub_boot=run ub_a; run ub_b\0"
-	"bootcmd=run ub_boot;run nandboot;zxboot\0";
+/* --- Stock ZTE mtd1/boot Environment Inspector & CRC32 Signer (3M / 2M / 2M-512K / 2M-TAIL) --- */
+#define UB_CHAIN_MAX_VARS 9
+struct ub_chain_set {
+	char kv[UB_CHAIN_MAX_VARS][72];
+	u32  count;
+};
+
+static void build_ub_chain_vars(struct ub_chain_set *out)
+{
+	u32 sa = UBOOT_SLOT_A_OFF;
+	u32 sb = UBOOT_SLOT_B_OFF;
+	bool tail = zx_mtd1_tail_slot_active() || (sa == sb);
+	bool is_2m_512k = (BOARD_MTD1_SIZE == 0x00200000U && UBOOT_STOCK_ENV_SIZE == 0x00080000U);
+	u32 n = 0;
+
+	snprintf(out->kv[n++], sizeof(out->kv[0]), "ub_ra=nand read 89200000 %x 40000", sa);
+	snprintf(out->kv[n++], sizeof(out->kv[0]), "ub_rb=nand read 89200000 %x 40000", sb);
+	strlcpy(out->kv[n++], "ub_v=bootm start 89200000", sizeof(out->kv[0]));
+	strlcpy(out->kv[n++], "ub_l=bootm loados", sizeof(out->kv[0]));
+	strlcpy(out->kv[n++],
+		(tail || is_2m_512k)
+			? "ub_go=dcache flush; icache flush; bootm go wps"
+			: "ub_go=dcache flush; icache flush; bootm go wps; go 81000000 wps",
+		sizeof(out->kv[0]));
+	strlcpy(out->kv[n++], "ub_a=run ub_ra ub_v ub_l ub_go", sizeof(out->kv[0]));
+	strlcpy(out->kv[n++], "ub_b=run ub_rb ub_v ub_l ub_go", sizeof(out->kv[0]));
+	strlcpy(out->kv[n++],
+		tail ? "ub_boot=run ub_a" : "ub_boot=run ub_a; run ub_b",
+		sizeof(out->kv[0]));
+	strlcpy(out->kv[n++], "bootcmd=run ub_boot;run nandboot;zxboot", sizeof(out->kv[0]));
+	out->count = n;
+}
+
+static const char *find_env_line_by_key(const char *txt, const char *key, size_t klen,
+					size_t *vlen_out)
+{
+	const char *p = txt;
+
+	while (*p) {
+		const char *eol = strchr(p, '\n');
+		size_t llen = eol ? (size_t)(eol - p) : strlen(p);
+
+		if (llen > klen && !strncmp(p, key, klen) && p[klen] == '=') {
+			if (vlen_out)
+				*vlen_out = llen - klen - 1U;
+			return p + klen + 1U;
+		}
+		if (!eol)
+			break;
+		p = eol + 1;
+	}
+	return NULL;
+}
+
+static bool env_val_has_substr(const char *val, size_t vlen, const char *sub)
+{
+	size_t slen = strlen(sub);
+	size_t i;
+
+	if (!val || slen > vlen)
+		return false;
+	for (i = 0; i + slen <= vlen; i++) {
+		if (!memcmp(val + i, sub, slen))
+			return true;
+	}
+	return false;
+}
 
 static noinline bool check_ub_chain_in_text(const char *txt)
 {
-	const char *kv;
+	static struct ub_chain_set cs;
+	u32 i;
 
-	for (kv = g_ub_chain_nul; *kv; kv += strlen(kv) + 1) {
-		const char *hit = strstr(txt, kv);
-		size_t l = strlen(kv);
-		if (!hit && !strncmp(kv, "ub_go=", 6)) {
-			const char *alt = "ub_go=dcache flush; icache flush; bootm go wps";
-			hit = strstr(txt, alt);
-			l = strlen(alt);
-		}
-		if (!hit || (hit != txt && hit[-1] != '\n') ||
-		    (hit[l] != '\n' && hit[l] != '\0'))
+	build_ub_chain_vars(&cs);
+	for (i = 0; i < cs.count; i++) {
+		const char *kv = cs.kv[i];
+		const char *eq = strchr(kv, '=');
+		size_t klen, vlen = 0;
+		const char *val;
+
+		if (!eq)
+			continue;
+		klen = (size_t)(eq - kv);
+		val = find_env_line_by_key(txt, kv, klen, &vlen);
+		if (!val)
 			return false;
+		if (klen == 5 && !memcmp(kv, "ub_go", 5)) {
+			if (!env_val_has_substr(val, vlen, "bootm go wps") &&
+			    !env_val_has_substr(val, vlen, "go 81000000 wps"))
+				return false;
+		} else if (klen == 7 && !memcmp(kv, "ub_boot", 7)) {
+			if (!env_val_has_substr(val, vlen, "run ub_a") &&
+			    !env_val_has_substr(val, vlen, "run ub_am"))
+				return false;
+		} else if (klen == 7 && !memcmp(kv, "bootcmd", 7)) {
+			if (vlen < 11 || memcmp(val, "run ub_boot", 11))
+				return false;
+		} else if (klen == 4 && (!memcmp(kv, "ub_a", 4) || !memcmp(kv, "ub_b", 4))) {
+			const char *rk = (kv[3] == 'a') ? "run ub_ra " : "run ub_rb ";
+			if (!env_val_has_substr(val, vlen, rk) ||
+			    !env_val_has_substr(val, vlen, "ub_v") ||
+			    !env_val_has_substr(val, vlen, "ub_l") ||
+			    !env_val_has_substr(val, vlen, "ub_go"))
+				return false;
+		} else {
+			size_t expect_len = strlen(eq + 1);
+			if (vlen != expect_len || memcmp(val, eq + 1, expect_len))
+				return false;
+		}
 	}
 	return true;
 }
@@ -2125,6 +2192,7 @@ static noinline void handle_http_request(struct tcp_slot *s, const char *method,
 	if (route_is(is_post, path, "/env/export-stock")) {
 		static char in_txt[TCP_POST_BODY_MAX + 1];
 		static char norm_txt[8192];
+		static struct ub_chain_set cs;
 		char heal_s[8] = "";
 		bool heal = true;
 		u8 *scratch = (u8 *)ZWRT_DUMP_SCRATCH_ADDR;
@@ -2135,6 +2203,8 @@ static noinline void handle_http_request(struct tcp_slot *s, const char *method,
 
 		req_param("text", in_txt, sizeof(in_txt));
 		if (req_param("heal_chain", heal_s, sizeof(heal_s))) heal = req_flag1("heal_chain");
+		if (heal)
+			build_ub_chain_vars(&cs);
 
 		memset(scratch, 0, UBOOT_STOCK_ENV_SIZE);
 		norm_txt[0] = '\0';
@@ -2151,8 +2221,9 @@ static noinline void handle_http_request(struct tcp_slot *s, const char *method,
 				size_t klen = (size_t)(eq - p);
 				bool skip_for_heal = false;
 				if (heal) {
-					const char *kv;
-					for (kv = g_ub_chain_nul; *kv; kv += strlen(kv) + 1) {
+					u32 ci;
+					for (ci = 0; ci < cs.count; ci++) {
+						const char *kv = cs.kv[ci];
 						const char *keq = strchr(kv, '=');
 						if (keq && (size_t)(keq - kv) == klen && !strncmp(p, kv, klen)) {
 							skip_for_heal = true;
@@ -2182,8 +2253,9 @@ static noinline void handle_http_request(struct tcp_slot *s, const char *method,
 			p = eol + 1;
 		}
 		if (heal) {
-			const char *kv;
-			for (kv = g_ub_chain_nul; *kv; kv += strlen(kv) + 1) {
+			u32 ci;
+			for (ci = 0; ci < cs.count; ci++) {
+				const char *kv = cs.kv[ci];
 				size_t el = strlen(kv);
 				if (bpos + (u32)el + 2U >= UBOOT_STOCK_ENV_SIZE)
 					break;

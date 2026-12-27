@@ -4661,7 +4661,7 @@
       "soc_tag": "zx279133",
       "is_zx279132": 0,
       "mtd1_size": 2097152,
-      "stock_env_size": 131072,
+      "stock_env_size": 524288,
       "nand_page_size": 2048,
       "ext_phy_mdio_bus": 1,
       "ext_phy_addr": 5,
