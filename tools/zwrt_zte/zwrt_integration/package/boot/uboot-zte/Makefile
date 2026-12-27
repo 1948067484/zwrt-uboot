@@ -535,6 +535,22 @@ define U-Boot/zte_g100_probe
   UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g100-probe
   BUILD_DEVICES:=zte_g100
 endef
+define U-Boot/zte_g301
+  NAME:=ZTE ZXHN G301 (ZX279132)
+  UBOOT_CONFIG:=zte_g301
+  UBOOT_SHORT_SLUG:=g301
+  UBOOT_SOC:=zx279132
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g301
+  BUILD_DEVICES:=zte_g301
+endef
+define U-Boot/zte_g301_probe
+  NAME:=ZTE ZXHN G301 (ZX279132) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_g301_probe
+  UBOOT_SHORT_SLUG:=g301-probe-ro
+  UBOOT_SOC:=zx279132
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g301-probe
+  BUILD_DEVICES:=zte_g301
+endef
 define U-Boot/zte_zx279133_probe
   NAME:=ZTE ZX279133 Hardware Adaptation Probe (Read-Only)
   UBOOT_CONFIG:=zte_zx279133_probe
@@ -617,6 +633,8 @@ UBOOT_TARGETS := \
 	zte_zte_hx5_fm1pro_probe \
 	zte_g100 \
 	zte_g100_probe \
+	zte_g301 \
+	zte_g301_probe \
 	zte_zx279133_probe \
 	zte_zx279132_probe
 

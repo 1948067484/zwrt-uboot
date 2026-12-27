@@ -68,6 +68,8 @@
 #include "zte_hx5_fm1pro.h"
 #elif defined(CONFIG_ZWRT_BOARD_G100)
 #include "g100.h"
+#elif defined(CONFIG_ZWRT_BOARD_G301)
+#include "g301.h"
 #elif defined(CONFIG_ZWRT_BOARD_ZX279133_PROBE)
 #include "zx279133_probe.h"
 #elif defined(CONFIG_ZWRT_BOARD_ZX279132_PROBE)

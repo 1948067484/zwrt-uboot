@@ -79,6 +79,7 @@ BOARD_ORDER = [
     "zte_hx5_fm1pro",
     # ZX279132 1 GiB DDR / 512 MiB 4K-page SPI-NAND
     "g100",
+    "g301",
 ]
 
 
