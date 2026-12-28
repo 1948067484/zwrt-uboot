@@ -101,7 +101,7 @@ rmmod mtd-rw
    - 在 5 秒 LOS 闪烁窗口内，TTL 串口按 **Enter / 空格**（或任意可见字符）直接进入 WebUI Failsafe，按 **`Ctrl-C`** 直接退回 U-Boot CLI；也可在 CLI 中手动输入 `httpd`。
 5. **只读探针版（`*_probe`）**：
    - `*_probe` 镜像是**编译期只读探测版**（100% 锁死 Flash 写入，开机无条件直进 WebUI），专用于新机型摸底与排错，无法通过开关取消；日常刷机请务必选择**不带 `_probe` 后缀的正式版**。
-   - **若误刷 `*_probe` 如何退出**：① 无 TTL 时，可在 `http://192.168.1.1` 点击**直接启动 Flash 系统**，或上传对应机型的 ZWRT `initramfs` FIT 镜像点击**内存启动（`/boot-ram`）**进 Linux 后，运行**非 `_probe` 正式版安装器**（`--flash --force-board --reboot` 替换为可写正式版，或 `--uninstall` 还原原厂）；② 有 TTL 时，也可在上电原厂 Stage-2 打断执行 `run ub_orig_bootcmd` 回到原厂系统后再刷正式版或卸载。（注：中兴原厂 Linux 的 `/proc/device-tree/compatible` 普遍上报通用 `'zte,132s'`/`'zte,133s'`，确认机身型号无误后加 `--force-board` 即可。）
+   - **若误刷 `*_probe` 如何退出**：① 无 TTL 时，可先在 `http://192.168.1.1` 点击 **`启动 Flash`** 尝试引导现有系统；若无法启动，**务必先在 WebUI 使用只读备份功能导出全闪存备份**（防止后续 `initramfs` 内核自动挂载/格式化 `ubi` 覆写原厂系统），再上传对应机型含 `kmod-mtd-rw` 的 ZWRT `initramfs` FIT 镜像点击 **`0写入内存直启`**（`/boot-ram`）进 Linux，先执行 `insmod mtd-rw i_want_a_brick=1` 解锁只读引导分区，再运行**非 `_probe` 正式版安装器** `zwrt-uboot-install-<board>`（`--flash --force-board --reboot` 替换为可写正式版，或 `--uninstall --force-board` 还原原厂）；② 有 TTL 时，更稳妥的方式是在上电原厂 Stage-2 打断执行 `run ub_orig_bootcmd` 临时回到原厂 Linux 后，再运行正式版安装器 `--flash --force-board --reboot` 或 `--uninstall --force-board`（不要在精简原厂 CLI 中手工 `setenv bootcmd "$ub_orig_bootcmd"`，部分版本不支持引号包裹分号 `;`）。（注：中兴原厂 Linux 的 `/proc/device-tree/compatible` 普遍上报通用 `'zte,132s'`/`'zte,133s'`，确认机身型号与 SoC 无误后加 `--force-board` 即可。）
 
 ### 2. WebUI 网络连接与自定义恢复 IP
 - 进入 `httpd` 恢复模式后，U-Boot 内置全套服务：**HTTP (`:80`) + DHCP (`:67`) + DNS (`:53`) + Telnet (`:23`)**。
@@ -385,11 +385,11 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
 
 ---
 
-## 七、支持机型矩阵与验证状态说明（共 31 款 PON ONU + 2 款通用探针 = 64 个构建目标）
+## 七、支持机型矩阵与验证状态说明（共 32 款 PON ONU + 2 款通用探针 = 66 个构建目标）
 
 - **✅ 已实机完整验证（可直接使用单文件安装器 `--flash`）**：
   - `ZTE ZXHN G100`（`zte_g100`：`ZX279132` + 512 MiB 4K 页 / 256K 块 `HYF4GQ4UAACBE` SPI-NAND + `3m-4k` + `HD3SS3212` SerDes Mux `MDIO0 RTL8221B@1` 2.5G + 4×1G + `16M kernel + 469M ubi`）：单文件安装器 `zwrt-uboot-install-g100` 自动写入双槽、22B `bootzpon` 分发钩子与全套 Env（`ub_a`/`ub_b`/`o`/`bootdelay=3`），断电冷启直进二段、WebUI 双槽自更新、2.5G/1G 网络与 Linux 7.3.10 引导全通过。
-  - `ZTE ZXHN G301`（`zte_g301`：`ZX279132` + 1 GiB DDR `patch=bef80000` + 256 MiB 2K 页 SPI-NAND + `3m` + `MDIO0 RTL8226@1` 2.5G `lan1` + 3×1G `lan2..4` + 13 路 GPIO LED + `Reset(IO26)` + `12M kernel + 104M rootfs + 115M rootfs_data`）：真机刷写冷启、WebUI/网络、Linux 7.3.10 引导、XG-PON O5、Wi-Fi、LED 与重复 `sysupgrade` 持久化全通过（#15）。
+  - `ZTE ZXHN G301`（`zte_g301`：`ZX279132` + 1 GiB DDR `patch=bef80000` + 256 MiB 2K 页 SPI-NAND + `3m` + `MDIO0 RTL8226@1` 2.5G `lan1` + 3×1G `lan2..4` + 13 路 GPIO LED + `Reset(IO26)` + `12M kernel + 104M rootfs + 115M rootfs_data`）：社区作者真机刷写冷启、Linux 7.3.10 引导、XG-PON O5、Wi-Fi、LED 与重复 `sysupgrade` 持久化验证通过（#15；合入时已同步 `fxfall/ZWRT` 规范 DTS `770b9f0ccf` 清理原 PR 的 G100 残留配置并重新生成）。
   - `ZTE ZXHN G7615AV5`（`zte_g7615av5`：`ZX279133` + SPI-NAND + `3m` + `ZX279201` + `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、按键/远程打断、`zwrtip`、2.5G/1G 全网口 HTTP/DHCP/Telnet 与正常链式引导 Linux 全通过。
   - `ZTE ZXHN F7005MV3`（`zte_f7005mv3`：`ZX279133` + SPI-NAND + `3m` + 直连 `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、WebUI Failsafe 恢复、网络与正常引导 Linux 全通过。
   - `Star SG350H`（`zte_sg350h`：`ZX279133` + 256 MiB Kioxia Denali 并行 NAND + `2m-512k` + `MDIO1 GPY211C@7` 2.5G + 3×1G + `mtd-concat`）：单文件安装器刷写、`Reset` 键 / TTL 串口打断、2.5G LAN1 与千兆 LAN2~4 全通、`zwrtip`/WebUI 双槽更新持久化、PSCI Stage-2 捕获与正常引导 Linux 全通过。

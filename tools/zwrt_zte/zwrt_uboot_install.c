@@ -1639,12 +1639,15 @@ static int check_runtime_board_compat(const struct cli_opts *opt)
 	buf[n] = '\0';
 	/* Compatible is NUL-separated string list */
 	bool matched = false;
+	const char *oem_generic = NULL;
 	for (ssize_t i = 0; i < n;) {
 		const char *s = buf + i;
 		if (strcmp(s, ZWRT_INST_COMPAT) == 0) {
 			matched = true;
 			break;
 		}
+		if (strcmp(s, "zte,132s") == 0 || strcmp(s, "zte,133s") == 0)
+			oem_generic = s;
 		i += (ssize_t)strlen(s) + 1;
 	}
 	if (!matched) {
@@ -1652,10 +1655,20 @@ static int check_runtime_board_compat(const struct cli_opts *opt)
 			"%s: Running board DT compatible '%s' != installer target '%s'!\n",
 			opt->force_board ? "WARNING" : "FAIL-CLOSED",
 			buf, ZWRT_INST_COMPAT);
-		if (strcmp(buf, "zte,132s") == 0 || strcmp(buf, "zte,133s") == 0) {
-			fprintf(stderr,
-				"Note: OEM stock Linux reports generic SoC compatible '%s'; "
-				"verify your exact board model before overriding.\n", buf);
+		if (oem_generic) {
+			bool soc_match =
+				(strcmp(oem_generic, "zte,132s") == 0 && strcmp(ZWRT_INST_SOC, "zx279132") == 0) ||
+				(strcmp(oem_generic, "zte,133s") == 0 && strcmp(ZWRT_INST_SOC, "zx279133") == 0);
+			if (!soc_match) {
+				fprintf(stderr,
+					"WARNING: Generic OEM SoC '%s' does NOT match installer target SoC '%s'!\n",
+					oem_generic, ZWRT_INST_SOC);
+			} else if (!opt->force_board) {
+				fprintf(stderr,
+					"Note: OEM stock Linux reports generic SoC compatible '%s'; "
+					"verify your exact board model before passing --force-board.\n",
+					oem_generic);
+			}
 		}
 		if (!opt->force_board) {
 			fprintf(stderr,
@@ -2149,7 +2162,10 @@ int main(int argc, char **argv)
 	       umeta.name, umeta.uimg_len, SLOT_SIZE - umeta.uimg_len,
 	       umeta.ip[0], umeta.ip[1], umeta.ip[2], umeta.ip[3],
 	       umeta.hcrc, umeta.dcrc);
-	if (strstr(ZWRT_INST_BOARD, "_probe") || strstr(umeta.name, "PROBE-RO")) {
+	bool is_probe = (strstr(ZWRT_INST_BOARD, "_probe") != NULL ||
+			 strstr(ZWRT_INST_BOARD, "-probe") != NULL ||
+			 strstr(umeta.name, "PROBE-RO") != NULL);
+	if (is_probe && opt.action != ACT_UNINSTALL && opt.action != ACT_ROLLBACK) {
 		printf("NOTICE     : PROBE-RO read-only diagnostic image (Flash writes locked in WebUI,\n"
 		       "             always boots into Failsafe). For normal use, flash the non-'_probe' installer.\n");
 	}
@@ -2190,6 +2206,10 @@ int main(int argc, char **argv)
 		printf("\n[CHECK PASS] Audit succeeded cleanly (read-only mode, 0 bytes written).\n");
 		if (!target.writable)
 			print_ro_guidance(&target, argv[0]);
+		else if (is_probe)
+			printf("WARNING: This is a PROBE-RO diagnostic installer (locks WebUI Flash writes and always enters Failsafe).\n"
+			       "Only run `%s --flash` if you intentionally want PROBE-RO; for daily use, use the non-'_probe' installer.\n",
+			       argv[0]);
 		else if (audit.has_bootzpon && audit.bz.supported &&
 			 (audit.bz.s1_verified || audit.bz.s2_enc_prefix_ok))
 			printf("Ready to install (auto 22B bootzpon hook + env o/ub_a/ub_b/bootdelay=3): "

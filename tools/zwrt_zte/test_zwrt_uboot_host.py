@@ -320,6 +320,29 @@ def run_tests(uimg_paths: list):
             assert r_ovf.returncode != 0, "installer failed to reject u32-overflow uImage dsize in tail slot"
             print("  [PASS] C installer HX5-9saLite tail-slot E2E tests (check/flash/uninstall/rollback/guard)")
 
+            # 5d. C installer PROBE-RO notice & action-gating E2E
+            f_probe_uimg = os.path.join(td, "g7615-zx279132-probe-ro.uimg")
+            open(f_probe_uimg, "wb").write(dummy)
+            inst_probe = os.path.join(td, "inst-g7615-probe")
+            subprocess.run([builder, "--host", "--board", "g7615_probe", "--soc", "zx279132",
+                            f_probe_uimg, inst_probe], check=True, stdout=subprocess.DEVNULL)
+            f_p3 = os.path.join(td, "probe_3m.bin")
+            f_p3_out = os.path.join(td, "probe_3m_out.bin")
+            f_p3_un = os.path.join(td, "probe_3m_un.bin")
+            stock3_clean = make_stock_mtd1(0x300000, b"132s", with_k1024=True, with_bootzpon=False)
+            open(f_p3, "wb").write(stock3_clean)
+            r_pchk = subprocess.run([inst_probe, "--sim-file", f_p3, "--check"],
+                                    check=True, capture_output=True, text=True)
+            assert "PROBE-RO read-only diagnostic image" in r_pchk.stdout, "missing PROBE-RO banner on --check"
+            assert "only run" in r_pchk.stdout.lower(), "missing PROBE-RO warning on --check readiness line"
+            r_pfl = subprocess.run([inst_probe, "--sim-file", f_p3, "--flash", "--sim-out", f_p3_out],
+                                   check=True, capture_output=True, text=True)
+            assert "PROBE-RO read-only diagnostic image" in r_pfl.stdout, "missing PROBE-RO banner on --flash"
+            r_pun = subprocess.run([inst_probe, "--sim-file", f_p3_out, "--uninstall", "--sim-out", f_p3_un],
+                                   check=True, capture_output=True, text=True)
+            assert "PROBE-RO read-only diagnostic image" not in r_pun.stdout, "PROBE-RO flash notice leaked into --uninstall"
+            print("  [PASS] C installer PROBE-RO banner & action-gating E2E tests")
+
     print("ALL ZWRT U-BOOT HOST REGRESSION TESTS PASSED!")
 
 
