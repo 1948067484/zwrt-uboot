@@ -1652,6 +1652,11 @@ static int check_runtime_board_compat(const struct cli_opts *opt)
 			"%s: Running board DT compatible '%s' != installer target '%s'!\n",
 			opt->force_board ? "WARNING" : "FAIL-CLOSED",
 			buf, ZWRT_INST_COMPAT);
+		if (strcmp(buf, "zte,132s") == 0 || strcmp(buf, "zte,133s") == 0) {
+			fprintf(stderr,
+				"Note: OEM stock Linux reports generic SoC compatible '%s'; "
+				"verify your exact board model before overriding.\n", buf);
+		}
 		if (!opt->force_board) {
 			fprintf(stderr,
 				"Refusing to continue (pass --force-board to override).\n");
@@ -2144,6 +2149,10 @@ int main(int argc, char **argv)
 	       umeta.name, umeta.uimg_len, SLOT_SIZE - umeta.uimg_len,
 	       umeta.ip[0], umeta.ip[1], umeta.ip[2], umeta.ip[3],
 	       umeta.hcrc, umeta.dcrc);
+	if (strstr(ZWRT_INST_BOARD, "_probe") || strstr(umeta.name, "PROBE-RO")) {
+		printf("NOTICE     : PROBE-RO read-only diagnostic image (Flash writes locked in WebUI,\n"
+		       "             always boots into Failsafe). For normal use, flash the non-'_probe' installer.\n");
+	}
 	printf("Cur SHA256 : %s\n", cur_sha);
 
 	if (audit.has_bootzpon) {

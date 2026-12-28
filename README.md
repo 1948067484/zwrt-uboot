@@ -100,7 +100,8 @@ rmmod mtd-rw
 4. **TTL 串口打断与手动启动**：
    - 在 5 秒 LOS 闪烁窗口内，TTL 串口按 **Enter / 空格**（或任意可见字符）直接进入 WebUI Failsafe，按 **`Ctrl-C`** 直接退回 U-Boot CLI；也可在 CLI 中手动输入 `httpd`。
 5. **只读探针版（`*_probe`）**：
-   - `*_probe` 镜像 100% 锁死 Flash 写入权限，且开机**无条件自动进入 WebUI**，专用于新机型上电摸底与排错。
+   - `*_probe` 镜像是**编译期只读探测版**（100% 锁死 Flash 写入，开机无条件直进 WebUI），专用于新机型摸底与排错，无法通过开关取消；日常刷机请务必选择**不带 `_probe` 后缀的正式版**。
+   - **若误刷 `*_probe` 如何退出**：① 无 TTL 时，可在 `http://192.168.1.1` 点击**直接启动 Flash 系统**，或上传对应机型的 ZWRT `initramfs` FIT 镜像点击**内存启动（`/boot-ram`）**进 Linux 后，运行**非 `_probe` 正式版安装器**（`--flash --force-board --reboot` 替换为可写正式版，或 `--uninstall` 还原原厂）；② 有 TTL 时，也可在上电原厂 Stage-2 打断执行 `run ub_orig_bootcmd` 回到原厂系统后再刷正式版或卸载。（注：中兴原厂 Linux 的 `/proc/device-tree/compatible` 普遍上报通用 `'zte,132s'`/`'zte,133s'`，确认机身型号无误后加 `--force-board` 即可。）
 
 ### 2. WebUI 网络连接与自定义恢复 IP
 - 进入 `httpd` 恢复模式后，U-Boot 内置全套服务：**HTTP (`:80`) + DHCP (`:67`) + DNS (`:53`) + Telnet (`:23`)**。
