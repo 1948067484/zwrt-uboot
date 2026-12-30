@@ -1700,10 +1700,20 @@ static int check_runtime_board_compat(const struct cli_opts *opt)
 	const char *oem_generic = NULL;
 	for (ssize_t i = 0; i < n;) {
 		const char *s = buf + i;
-		if (strcmp(s, ZWRT_INST_COMPAT) == 0) {
-			matched = true;
-			break;
+		const char *p = ZWRT_INST_COMPAT;
+		while (*p) {
+			const char *sep = strchr(p, ';');
+			size_t clen = sep ? (size_t)(sep - p) : strlen(p);
+			if (clen > 0 && strlen(s) == clen && memcmp(s, p, clen) == 0) {
+				matched = true;
+				break;
+			}
+			if (!sep)
+				break;
+			p = sep + 1;
 		}
+		if (matched)
+			break;
 		if (strcmp(s, "zte,132s") == 0 || strcmp(s, "zte,133s") == 0)
 			oem_generic = s;
 		i += (ssize_t)strlen(s) + 1;
@@ -1795,7 +1805,7 @@ static int discover_mtd_device(const struct cli_opts *opt, struct mtd_target *t)
 			if (sscanf(line, "%31[^:]: %x %x \"%63[^\"]\"",
 				   dev, &sz, &esz, name) == 4) {
 				if (is_boot_part_name(name) &&
-				    (sz == 0x200000U || sz == 0x300000U) &&
+				    (sz == 0x100000U || sz == 0x200000U || sz == 0x300000U) &&
 				    (esz == ERASE_BLK_SIZE || esz == ERASE_BLK_SIZE_4K)) {
 					snprintf(t->dev_path, sizeof(t->dev_path), "/dev/%s", dev);
 					snprintf(t->part_name, sizeof(t->part_name), "%s", name);
@@ -1806,7 +1816,7 @@ static int discover_mtd_device(const struct cli_opts *opt, struct mtd_target *t)
 		}
 		fclose(fp);
 		if (!found) {
-			fprintf(stderr, "FAIL-CLOSED: Could not auto-detect 2MiB/3MiB boot MTD "
+			fprintf(stderr, "FAIL-CLOSED: Could not auto-detect 1MiB/2MiB/3MiB boot MTD "
 					"partition in /proc/mtd.\n"
 					"Pass --mtd /dev/mtdX explicitly after checking `cat /proc/mtd`.\n");
 			return -ENOENT;
@@ -1831,7 +1841,7 @@ static int discover_mtd_device(const struct cli_opts *opt, struct mtd_target *t)
 	t->flags = mi.flags;
 	t->writable = (mi.flags & MTD_WRITEABLE) != 0;
 
-	if ((t->size != 0x200000U && t->size != 0x300000U) ||
+	if ((t->size != 0x100000U && t->size != 0x200000U && t->size != 0x300000U) ||
 	    (t->erasesize != ERASE_BLK_SIZE && t->erasesize != ERASE_BLK_SIZE_4K) ||
 	    t->writesize == 0 || (t->erasesize % t->writesize) != 0) {
 		fprintf(stderr, "FAIL-CLOSED: Unexpected MTD geometry on %s "

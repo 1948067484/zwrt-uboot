@@ -4,7 +4,7 @@
 
 / {
 	model = "sr1010 ZX279133 (ZTE ZXSLC SR1010)";
-	compatible = "zte,sr1010", "zte,sr1010-max", "zte,zx279133";
+	compatible = "zte,zx279133-sr1010", "zte,zx279133-sr1010-max", "zte,sr1010", "zte,zx279133";
 	#address-cells = <2>;
 	#size-cells = <2>;
 

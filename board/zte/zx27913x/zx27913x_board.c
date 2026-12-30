@@ -103,7 +103,10 @@ noinline void zx_board_restore_pre_linux_clocks(void)
 	(void)zx_pinctrl_mux_gpio((unsigned int)BOARD_PHY_RST_GPIO);
 #endif
 	(void)lsp1_14;
-#if !BOARD_IS_ZX279132 && !BOARD_IS_ZX279131
+#if BOARD_USES_PON_SERDES
+	writel(g_pre_snap.top_0c, (void __iomem *)(ZX_TOPCRM_BASE + 0x0c));
+	writel(g_pre_snap.top_70, (void __iomem *)ZX_UNI_SERDES_RST_REG);
+#elif !BOARD_IS_ZX279132 && !BOARD_IS_ZX279131
 	writel(g_pre_snap.top_0c, (void __iomem *)(ZX_TOPCRM_BASE + 0x0c));
 	writel((readl((void __iomem *)(ZX_UNI_SERDES_BASE + 0x54)) & 1U) ? (g_pre_snap.top_70 | 0x30U) : g_pre_snap.top_70,
 	       (void __iomem *)ZX_UNI_SERDES_RST_REG);
