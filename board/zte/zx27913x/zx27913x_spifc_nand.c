@@ -72,6 +72,11 @@ struct zx_spinand_chip_entry {
 	char name[16];
 };
 
+#if !ZX_HAS_DENALI_DRIVER && !ZX_HAS_SPIFC_DRIVER
+#error "At least one NAND controller driver (DENALI or SPIFC) must be enabled"
+#endif
+
+#if ZX_HAS_SPIFC_DRIVER
 static const struct zx_spinand_chip_entry g_chip_table[] = {
 	{ 0xef, 0xaa, 0x22, 1, 256, 128, 1, 0, 0x00, "W25N02KVZEIR" },
 	{ 0xef, 0xba, 0x22, 1, 256, 128, 1, 0, 0x00, "W25N02KW" },
@@ -117,10 +122,13 @@ static const struct zx_spinand_chip_entry g_chip_table[] = {
 	{ 0xc2, 0x37, 0x00, 0, 512, 128, 2, 0, 0x00, "MX35LF4GE4AD" },
 	{ 0x0b, 0x13, 0x00, 0, 512, 128, 1, 6, 0x00, "XT26G04C" },
 };
+#endif
 
 static struct zx_spinand_info g_info;
+#if ZX_HAS_SPIFC_DRIVER
 static u8  g_cur_die = 0xff;
 static u8  g_die_unlocked_mask;
+#endif
 static u8  g_bbt_probed[SPINAND_MAX_BLKS / 8];
 static u8  g_bbt_bad[SPINAND_MAX_BLKS / 8];
 static u32 g_fence_max_page = 0x10000000U / SPINAND_PAGE_SIZE;
@@ -185,8 +193,10 @@ static struct zwpt_table g_active_parts;
 /* Shared 128 KiB eraseblock buffer in .bss (zero u-boot.bin footprint) */
 static u8 g_rmw_blk_buf[SPINAND_BLK_SIZE] __attribute__((aligned(8)));
 
+#if ZX_HAS_SPIFC_DRIVER
 static inline u32 sfc_rd(u32 reg) { return readl((void __iomem *)(ZX_SPIFC_BASE + reg)); }
 static inline void sfc_wr(u32 reg, u32 v) { writel(v, (void __iomem *)(ZX_SPIFC_BASE + reg)); }
+#endif
 
 u32 zx_spifc_fence_end(void)
 {
@@ -450,6 +460,7 @@ bool zx_nand_page_is_fenced_writable(u32 addr)
 #endif
 }
 
+#if ZX_HAS_SPIFC_DRIVER
 /*
  * Lowest-level SPI transaction engine + permanent hardware fence gate
  * Reconstructed 1:1 from reference @ 0x81008420..0x81008764
@@ -713,13 +724,16 @@ static bool spinand_probe_tail_bbt_oob(void)
 	}
 	return false;
 }
+#endif /* ZX_HAS_SPIFC_DRIVER */
 
 int zx_spifc_init(void)
 {
+#if ZX_HAS_SPIFC_DRIVER
 	u8 id_try[3][3];
 	int mode, timeout;
 	size_t i;
 	const struct zx_spinand_chip_entry *matched = NULL;
+#endif
 
 	if (g_info.initialized)
 		return 0;
@@ -727,8 +741,10 @@ int zx_spifc_init(void)
 	memset(&g_info, 0, sizeof(g_info));
 	memset(g_bbt_probed, 0, sizeof(g_bbt_probed));
 	memset(g_bbt_bad, 0, sizeof(g_bbt_bad));
+#if ZX_HAS_SPIFC_DRIVER
 	g_cur_die = 0xff;
 	g_die_unlocked_mask = 0;
+#endif
 
 #if ZX_HAS_DENALI_DRIVER
 	/*
@@ -789,6 +805,7 @@ int zx_spifc_init(void)
 	}
 #endif
 
+#if ZX_HAS_SPIFC_DRIVER
 	g_info.spifc_ver = sfc_rd(SFC_VER);
 	g_info.spifc_timing = sfc_rd(SFC_TIMING);
 	if (g_info.spifc_ver != 0x01040000U)
@@ -907,6 +924,11 @@ int zx_spifc_init(void)
 	       g_info.model, g_info.id[0], g_info.id[1], g_info.id[2],
 	       g_info.size_mib, g_info.spifc_timing);
 	return 0;
+#else
+	printf("zwrt_nand: SPI-NAND driver disabled on Denali-only build (boot_ctrl=0x%08x)\n",
+	       g_info.boot_ctrl);
+	return -ENODEV;
+#endif
 }
 
 void zx_spifc_read_jedec4(u8 id_addr0[4], u8 id_dummy[4])
@@ -921,8 +943,10 @@ void zx_spifc_read_jedec4(u8 id_addr0[4], u8 id_dummy[4])
 		return;
 	}
 #endif
+#if ZX_HAS_SPIFC_DRIVER
 	(void)sfc_xfer(SPI_CMD_READ_ID, 1, 0, false, id_addr0, NULL, 4);
 	(void)sfc_xfer(SPI_CMD_READ_ID, 0, 0, true, id_dummy, NULL, 4);
+#endif
 }
 
 const struct zx_spinand_info *zx_spifc_get_info(void)
@@ -934,8 +958,10 @@ const struct zx_spinand_info *zx_spifc_get_info(void)
 
 void zx_spifc_quiesce_for_linux(void)
 {
+#if ZX_HAS_SPIFC_DRIVER
 	u8 st = 0;
 	int dies, d, timeout;
+#endif
 
 	if (!g_info.initialized)
 		return;
@@ -945,6 +971,7 @@ void zx_spifc_quiesce_for_linux(void)
 		return;
 	}
 #endif
+#if ZX_HAS_SPIFC_DRIVER
 	spinand_wait_oip(&st, 20000);
 
 	if (!(g_info.flags & BIT(1))) {
@@ -968,11 +995,14 @@ void zx_spifc_quiesce_for_linux(void)
 	sfc_wr(SFC_INT_EN, 0);
 	sfc_wr(SFC_INT_CLR, 0xffU);
 	g_die_unlocked_mask = 0;
+#endif
 }
 
 noinline int zx_spifc_read_page_raw(u32 page, u8 *buf, u32 col, u32 len, u8 *ecc_level_out)
 {
+#if ZX_HAS_SPIFC_DRIVER
 	u8 st = 0;
+#endif
 	int ret;
 
 	if (!g_info.initialized && (ret = zx_spifc_init()))
@@ -981,6 +1011,7 @@ noinline int zx_spifc_read_page_raw(u32 page, u8 *buf, u32 col, u32 len, u8 *ecc
 	if (g_info.is_denali)
 		return zx_denali_read_page_raw(page, buf, col, len, ecc_level_out);
 #endif
+#if ZX_HAS_SPIFC_DRIVER
 	if (col > SPINAND_PAGE_SIZE + g_info.oob_size ||
 	    len > (SPINAND_PAGE_SIZE + g_info.oob_size) - col)
 		return -EINVAL;
@@ -995,6 +1026,9 @@ noinline int zx_spifc_read_page_raw(u32 page, u8 *buf, u32 col, u32 len, u8 *ecc
 	if (g_info.planes > 1 && (page & 0x40))
 		col |= SPINAND_PLANE_COL_BIT;
 	return sfc_xfer(SPI_CMD_READ_CACHE, 2, col, true, buf, NULL, len);
+#else
+	return -ENODEV;
+#endif
 }
 
 noinline int zx_spifc_block_is_bad(u32 blk)
@@ -1025,7 +1059,7 @@ noinline int zx_spifc_block_is_bad(u32 blk)
 
 #define ZX_NAND_MAX_CONSEC_BAD 4U
 
-#if !IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
+#if !IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION) && ZX_HAS_SPIFC_DRIVER
 static u8 g_bad_mark_buf[SPINAND_PAGE_SIZE + 64] __attribute__((aligned(8)));
 #endif
 static u8 g_raw_page_buf[SPINAND_PAGE_SIZE] __attribute__((aligned(8)));
@@ -1036,10 +1070,12 @@ int zx_spifc_mark_block_bad(u32 blk)
 #if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
 	(void)blk; return -EROFS;
 #else
+#if ZX_HAS_SPIFC_DRIVER
 	u8 *page_buf = g_bad_mark_buf;
 	u32 page = blk * SPINAND_PAGES_PER_BLK;
 	u32 col = 0;
 	u8 st = 0;
+#endif
 
 	if (blk >= SPINAND_TOTAL_BLKS ||
 	    !zx_spifc_range_is_writable(blk * SPINAND_BLK_SIZE, SPINAND_BLK_SIZE))
@@ -1052,6 +1088,7 @@ int zx_spifc_mark_block_bad(u32 blk)
 	if (g_info.is_denali)
 		return zx_denali_mark_block_bad(blk);
 #endif
+#if ZX_HAS_SPIFC_DRIVER
 	memset(page_buf, 0xff, sizeof(g_bad_mark_buf));
 	page_buf[SPINAND_PAGE_SIZE] = 0x00;
 	page_buf[SPINAND_PAGE_SIZE + 1] = 0x00;
@@ -1063,6 +1100,9 @@ int zx_spifc_mark_block_bad(u32 blk)
 	sfc_xfer(SPI_CMD_PROG_LOAD, 2, col, false, NULL, page_buf, SPINAND_PAGE_SIZE + 2);
 	sfc_xfer(SPI_CMD_PROG_EXEC, 3, page, false, NULL, NULL, 0);
 	return spinand_wait_oip(&st, 20000);
+#else
+	return -ENODEV;
+#endif
 #endif
 }
 
@@ -1071,8 +1111,10 @@ noinline int zx_spifc_erase_block_raw(u32 blk)
 #if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
 	(void)blk; return -EROFS;
 #else
+#if ZX_HAS_SPIFC_DRIVER
 	u32 page = blk * SPINAND_PAGES_PER_BLK;
 	u8 st = 0;
+#endif
 	int ret;
 
 	if (!g_info.initialized && (ret = zx_spifc_init()))
@@ -1081,6 +1123,7 @@ noinline int zx_spifc_erase_block_raw(u32 blk)
 	if (g_info.is_denali)
 		return zx_denali_erase_block_raw(blk);
 #endif
+#if ZX_HAS_SPIFC_DRIVER
 	if ((ret = spinand_select_die(page)) || (ret = spinand_unlock_die()))
 		return ret;
 	if ((ret = sfc_xfer(SPI_CMD_WREN, 0, 0, false, NULL, NULL, 0)))
@@ -1090,6 +1133,9 @@ noinline int zx_spifc_erase_block_raw(u32 blk)
 	if ((ret = spinand_wait_oip(&st, 50000)))
 		return ret;
 	return (st & BIT(2)) ? -EIO : 0;
+#else
+	return -ENODEV;
+#endif
 #endif
 }
 
@@ -1098,8 +1144,10 @@ noinline int zx_spifc_write_page_raw(u32 page, const u8 *buf)
 #if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
 	(void)page; (void)buf; return -EROFS;
 #else
+#if ZX_HAS_SPIFC_DRIVER
 	u32 col = 0;
 	u8 st = 0;
+#endif
 	int ret;
 
 	if (!g_info.initialized && (ret = zx_spifc_init()))
@@ -1108,6 +1156,7 @@ noinline int zx_spifc_write_page_raw(u32 page, const u8 *buf)
 	if (g_info.is_denali)
 		return zx_denali_write_page_raw(page, buf);
 #endif
+#if ZX_HAS_SPIFC_DRIVER
 	if ((ret = spinand_select_die(page)) || (ret = spinand_unlock_die()))
 		return ret;
 	if (g_info.planes > 1 && (page & 0x40))
@@ -1121,6 +1170,9 @@ noinline int zx_spifc_write_page_raw(u32 page, const u8 *buf)
 	if ((ret = spinand_wait_oip(&st, 50000)))
 		return ret;
 	return (st & BIT(3)) ? -EIO : 0;
+#else
+	return -ENODEV;
+#endif
 #endif
 }
 

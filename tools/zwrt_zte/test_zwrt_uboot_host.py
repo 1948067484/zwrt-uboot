@@ -401,6 +401,29 @@ def run_tests(uimg_paths: list):
     assert "confirm=ERASE" in html_txt and "confirm=UBI" in html_txt and "'FORMAT'" in html_txt
     print(f"  [PASS] WebUI LZMA1 sync & FE->BE route/param contract ({len(fe_r)} routes)")
 
+    # 7. NAND controller Kconfig gating isolation (strictly scoped to fxm6000/dcmg150 prod & sr1010)
+    cfg_dir = os.path.join(repo_root, "configs")
+    defconfigs = sorted(f for f in os.listdir(cfg_dir) if f.startswith("zte_") and f.endswith("_defconfig"))
+    spifc_off = []
+    denali_off = []
+    for df in defconfigs:
+        txt = open(os.path.join(cfg_dir, df), encoding="utf-8").read()
+        if "# CONFIG_ZTE_ZX27913X_SPIFC_NAND is not set" in txt:
+            spifc_off.append(df)
+        if "# CONFIG_ZTE_ZX27913X_DENALI_NAND is not set" in txt:
+            denali_off.append(df)
+    assert spifc_off == ["zte_dcmg150_defconfig", "zte_fxm6000_defconfig"], (
+        f"Unexpected SPIFC_NAND=n defconfigs: {spifc_off}"
+    )
+    assert denali_off == ["zte_sr1010_defconfig"], (
+        f"Unexpected DENALI_NAND=n defconfigs: {denali_off}"
+    )
+    kcfg_txt = open(os.path.join(repo_root, "board/zte/zx27913x/Kconfig"), encoding="utf-8").read()
+    gen_txt = open(os.path.join(repo_root, "tools/zwrt_zte/zwrt_dts_to_uboot.py"), encoding="utf-8").read()
+    spifc_rule = "default y if (!ZWRT_BOARD_FXM6000 && !ZWRT_BOARD_DCMG150) || ZWRT_PROBE_EDITION"
+    assert spifc_rule in kcfg_txt and spifc_rule in gen_txt, "Kconfig/generator SPIFC default mismatch"
+    print(f"  [PASS] NAND Kconfig gating matrix ({len(defconfigs)} defconfigs: SPIFC=n only fxm6000/dcmg150 prod, DENALI=n only sr1010)")
+
     print("ALL ZWRT U-BOOT HOST REGRESSION TESTS PASSED!")
 
 

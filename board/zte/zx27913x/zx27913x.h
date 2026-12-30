@@ -323,6 +323,7 @@ void zx_spifc_set_bootmeta_unlock(bool en);
 void zx_spifc_set_stage2_unlock(bool en);
 #endif
 #define ZX_HAS_DENALI_DRIVER     (!BOARD_IS_ZX279132 && IS_ENABLED(CONFIG_ZTE_ZX27913X_DENALI_NAND))
+#define ZX_HAS_SPIFC_DRIVER      IS_ENABLED(CONFIG_ZTE_ZX27913X_SPIFC_NAND)
 
 #if ZX_HAS_DENALI_DRIVER
 int  zx_denali_init(struct zx_spinand_info *info, u32 boot_ctrl);

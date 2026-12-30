@@ -865,6 +865,11 @@ def emit_defconfig(b: dict, force_probe: bool = False) -> str:
         if b.get("has_ext_lan1", 1)
         else "# CONFIG_ZTE_ZX27913X_LAN1_2G5 is not set"
     )
+    spifc_line = (
+        "\n# CONFIG_ZTE_ZX27913X_SPIFC_NAND is not set"
+        if (not is_probe and b["slug"] in ("fxm6000", "dcmg150"))
+        else ""
+    )
     probe_lines = (
         "CONFIG_ZWRT_PROBE_EDITION=y\nCONFIG_ZWRT_WEB_RECOVERY=y"
         if is_probe
@@ -902,7 +907,7 @@ CONFIG_ZTE_ZX27913X_SERIAL=y
 CONFIG_NET=y
 CONFIG_DM_ETH=y
 CONFIG_ZTE_ZX27913X_ETH=y
-{lan1_line}
+{lan1_line}{spifc_line}
 {probe_lines}
 CONFIG_CC_OPTIMIZE_FOR_SIZE=y
 CONFIG_LTO=y
@@ -1045,6 +1050,15 @@ config ZTE_ZX27913X_DENALI_NAND
 \t  Enables runtime Denali parallel-NAND controller support for ZX279133
 \t  and ZX279131 boards. Disable on pure SPI-NAND targets with tight
 \t  256 KiB single-slot budgets (such as ZXSLC SR1010).
+
+config ZTE_ZX27913X_SPIFC_NAND
+\tbool "Compile SPIFC SPI-NAND controller driver"
+\tdefault y if (!ZWRT_BOARD_FXM6000 && !ZWRT_BOARD_DCMG150) || ZWRT_PROBE_EDITION
+\thelp
+\t  Enables runtime SPIFC SPI-NAND controller support and the SPI-NAND
+\t  chip ID table. Disabled by default on pure Denali parallel-NAND
+\t  256 KiB tight-budget production targets (CMCC FXM6000, CMDC DCMG150)
+\t  while remaining enabled on all SPI-NAND, dual-NAND, and PROBE-RO builds.
 
 config ZTE_ZX27913X_LAN1_2G5
 \tbool "Enable lan1 2.5G RJ45 port in U-Boot recovery (ZX279201 10GBASE-R or Direct-SoC XMAC0/XMAC1)"
