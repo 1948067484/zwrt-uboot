@@ -2018,11 +2018,38 @@ static int zx_poll_uart_abort(void)
 	return ZX_ABORT_NONE;
 }
 
+static bool zx_net_abort_try_bringup(struct udevice **dev_out, u8 our_mac[6], u32 *our_ip_be_out)
+{
+	struct udevice *dev = *dev_out;
+	const char *ip_str;
+
+	if (!dev)
+		dev = eth_get_dev();
+	if (!dev && uclass_first_device_err(UCLASS_ETH, &dev))
+		dev = NULL;
+	*dev_out = dev;
+	if (!dev || eth_init() < 0)
+		return false;
+	if (!zx_eth_get_active_mask()) {
+		eth_halt();
+		return false;
+	}
+	memcpy(our_mac, ((struct eth_pdata *)dev_get_plat(dev))->enetaddr, 6);
+	ip_str = env_get("ipaddr");
+	if (!ip_str || !*ip_str)
+		ip_str = "192.168.1.1";
+	zwrt_sync_net_ip_vars(ip_str, env_get("serverip"));
+	*our_ip_be_out = string_to_ip(ip_str).s_addr;
+	printf("zwrtboot: LAN mask=0x%x UDP:%u\n",
+	       zx_eth_get_active_mask(), ZX_NET_ABORT_LISTEN_PORT);
+	return true;
+}
+
 int zx_net_abort_poll_window(u32 default_window_ms)
 {
 	const char *dis = env_get("disable_net_abort");
 	const char *win_s = env_get("failsafe_wait_ms") ?: env_get("net_abort_ms");
-	const char *ip_str, *kname = NULL;
+	const char *kname = NULL;
 	struct udevice *dev = NULL;
 	u8 our_mac[6] = { 0 };
 	static const u8 bcast_mac[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
@@ -2031,7 +2058,7 @@ int zx_net_abort_poll_window(u32 default_window_ms)
 	bool net_en = !(dis && (!strcmp(dis, "1") || !strcasecmp(dis, "true")));
 	bool eth_up = false, los_state = false;
 	int uart_res = ZX_ABORT_NONE;
-	ulong t0, last_key_ms = 0, last_wdt_ms = 0;
+	ulong t0, last_key_ms = 0, last_wdt_ms = 0, last_link_ms = 0;
 
 	if (win_s) {
 		while (*win_s == ' ' || *win_s == '\t') win_s++;
@@ -2059,28 +2086,10 @@ int zx_net_abort_poll_window(u32 default_window_ms)
 		goto uart_triggered;
 
 	/* Bring up UDP :37541 listener only if physical LAN carrier is active (< 2 ms check when unplugged) */
-	if (net_en && zx_eth_any_phy_linked_fast()) {
-		dev = eth_get_dev();
-		if (!dev && uclass_first_device_err(UCLASS_ETH, &dev))
-			dev = NULL;
-		if (dev && eth_init() >= 0) {
-			if (zx_eth_get_active_mask()) {
-				eth_up = true;
-				memcpy(our_mac, ((struct eth_pdata *)dev_get_plat(dev))->enetaddr, 6);
-				ip_str = env_get("ipaddr");
-				if (!ip_str || !*ip_str)
-					ip_str = "192.168.1.1";
-				zwrt_sync_net_ip_vars(ip_str, env_get("serverip"));
-				our_ip_be = string_to_ip(ip_str).s_addr;
-				printf("zwrtboot: LAN mask=0x%x UDP:%u\n",
-				       zx_eth_get_active_mask(), ZX_NET_ABORT_LISTEN_PORT);
-			} else {
-				eth_halt();
-			}
-		}
-	} else if (!blink_los) {
+	if (net_en && zx_eth_any_phy_linked_fast())
+		eth_up = zx_net_abort_try_bringup(&dev, our_mac, &our_ip_be);
+	else if (!blink_los)
 		return ZX_ABORT_NONE;
-	}
 
 	for (;;) {
 		ulong elapsed = get_timer(t0);
@@ -2110,8 +2119,15 @@ int zx_net_abort_poll_window(u32 default_window_ms)
 			break;
 
 		if (!eth_up) {
-			udelay(1000);
-			continue;
+			if (net_en && (elapsed - last_link_ms) >= 200UL) {
+				last_link_ms = elapsed;
+				if (zx_eth_any_phy_linked_fast())
+					eth_up = zx_net_abort_try_bringup(&dev, our_mac, &our_ip_be);
+			}
+			if (!eth_up) {
+				udelay(1000);
+				continue;
+			}
 		}
 		plen = eth_get_ops(dev)->recv(dev, 0, &pkt);
 		if (plen <= 0) {

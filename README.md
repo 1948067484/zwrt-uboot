@@ -398,6 +398,7 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
   - `ZTE ZXHN G7606V6`（`zte_g7606v6`：`ZX279133` + 256 MiB SkyHigh SPI-NAND + `3m` + `133s` Secure Boot + `ZX279201` + `MDIO0 RTL8221B@1` 2.5G + 3×1G）：TTL 内存试跑、LAN1 2.5G + LAN2~4 1G、`Reset`/TTL 打断、WebUI 双槽 `/uboot-update`（原厂 S1/S2 不动）、原厂 V3.0.5P1N2 `bootm go wps` 链式冷启动、`zwrtip` 持久化与 Linux 7.3.10 引导全通过（#12）。
   - `CMDC HX5-9saLite`（`zte_hx5_9salite`：`ZX279133` + 256 MiB SPI-NAND + `2m-tail` 单尾槽 `0x140000` + 512 KiB Env @ `0x180000` + 配置池自动禁用 + 直连 `MDIO1 RTL8221B@5`）：原厂 Stage-2 延伸至 `0x126660`，运行时与安装器自动识别 `2m-tail`、UDP/Web Failsafe `/uboot-update` 写回校验、重启引导 LEDE/OpenWrt 全通过（#9/#10/#11）。
   - `Skyworth SK-D849L`（`zte_sk_d849l`：`ZX279133` + 256 MiB `W25N02KVZEIR` SPI-NAND + `2m` + **4× 内部 GE PHY `0x0a..0x0d`（MDIO0），无 2.5G 外置 PHY**，`has_ext_lan1=0` / `has_ge_port0=1` / `gephy_led_polar_inv=1`，12 路 GPIO LED，reset(IO0) + WPS(IO23) 键）：单文件安装器双槽刷写（原厂 S1/S2 不动）、冷启内置 GE 网口通信、Web/Telnet 与链式引导原厂 4.19.136 Linux（自动启用 `zxic,zx-spifc` 挂载 15 个动态分区）全通过。
+  - `Skyworth SK-D847N`（`zte_sk_d847n`：`ZX279133` + 256 MiB `UM19A1HISW` SPI-NAND + `2m` + 直连 `MDIO1 RTL8221B@5` 2.5G `lan1` + 3×1G `lan2..4`）：社区作者真机双槽写入、断电冷启链式引导原厂系统、Reset/TTL/UDP 打断、`zwrtip` 持久化与 2.5G/1G 全网口热换线 HTTP 验证通过（#20）。
 
 - **🧪 已按同族硬件推演适配并通过编译/宿主仿真，待真机 TTL 内存首测反馈**：
   > **⚠️ 未经实机证实的机器请务必优先由有 TTL 串口的条件按「四、TTL 串口零风险测试教程」执行 `tftpboot 0x89200000` 纯内存测试（0 字节写 Flash）**，确认 Flash 识别、全网口/WebUI 与引导 Linux 均正常后再执行 `--flash`；若已刷入但无法进 Web，按 **「四.5」** 在原厂 U-Boot TTL 读取 `ub_orig_bootcmd` 即可秒级还原。
@@ -408,8 +409,8 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
     - `zte_sg651h`（SG651H：SPI-NAND + `MDIO1 YT8821@5` 高有效复位 + `ubi-part0/1`）、`zte_sg659hz`（SG659HZ：SPI-NAND + `MDIO1 YT8821@5` C22/C45 低有效复位 + `ubiconcat0..2`）
   - **中国移动 CMCC / CMDC `ZX279133` `2m` 系列（2 款，支持 Denali 并行 NAND / 双 Strap 自适应）**：
     - `zte_fxm6000`（CMCC FXM6000：Denali NAND + `ZX279201` + `MDIO1 YT8821@5`）、`zte_dcmg150`（CMDC DCMG150：Denali NAND + `ZX279201` + `MDIO1 YT8821@5`）
-  - **创维 Skyworth `ZX279133` `2m` 系列（6 款，SPI-NAND + 直连 `MDIO1 RTL8221B@5`）**：
-    - `zte_d849n_cu`（SK-D849N-CU）、`zte_d849n_cm`（SK-D849N-CM）、`zte_sk_d840l`（SK-D840L）、`zte_sk_d840n`（SK-D840N）、`zte_sk_d841n`（SK-D841N）、`zte_sk_d847n`（SK-D847N）
+  - **创维 Skyworth `ZX279133` `2m` 系列（5 款，SPI-NAND + 直连 `MDIO1 RTL8221B@5`）**：
+    - `zte_d849n_cu`（SK-D849N-CU）、`zte_d849n_cm`（SK-D849N-CM）、`zte_sk_d840l`（SK-D840L）、`zte_sk_d840n`（SK-D840N）、`zte_sk_d841n`（SK-D841N）
   - **`ZX279132` `3m` 系列（4 款，SPI-NAND + 直连 XMAC1 `MDIO0 RTL8221B@1`）**：
     - `zte_g7615`（ZTE G7615 V1）、`zte_g7615a`（ZTE G7615A，`74HC595` 移位寄存器灯板）、`zte_cmdc_hx5_fm1pro`（CMDC HX5-FM1Pro 双 UBI）、`zte_zte_hx5_fm1pro`（ZTE HX5-FM1Pro 单 UBI）
   - **未知单板通用只读探针（2 款，100% 物理写锁死）**：`zte_zx279133_probe`、`zte_zx279132_probe`
