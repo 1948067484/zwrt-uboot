@@ -157,6 +157,24 @@ static const struct layout_profile PROF_2M_512K = {
 };
 
 /*
+ * 2 MiB + 512 KiB Env boards whose factory Stage-2 ends before 0x100000,
+ * e.g. CMCC FXM6000 (V6F4.AA1.03: Stage-2 ends at ~0xF2A00, 512 KiB Env
+ * @0x180000). Classic 2m Slot A/B (0x100000/0x140000) stay free, while the
+ * 512 KiB Env tail leaves no room for a G76P/ZWPT cfg pool.
+ */
+static const struct layout_profile PROF_2M_512K_EARLY = {
+	.name = "2m-512k-early",
+	.part_size = 0x200000U,
+	.slot_a = 0x100000U,
+	.guard1 = 0x140000U,
+	.slot_b = 0x140000U,
+	.guard2 = 0x180000U,
+	.env_scan_min = 0x160000U,
+	.cfg_pool_off = 0U,
+	.cfg_pool_size = 0U,
+};
+
+/*
  * 2 MiB + 512 KiB Env boards whose factory Stage-2 extends past the classic
  * 2m-512k slots, e.g. CMDC HX5-9saLite (Stage-2 ends at 0x126660, while
  * 2m-512k Slot A starts at 0x0e0000 and Slot B at 0x120000). The only free
@@ -482,10 +500,43 @@ static bool is_valid_slot_uimg(const uint8_t *sc)
 	uint32_t dsz = rd_be32(sc + 12);
 	uint32_t ld = rd_be32(sc + 16);
 	uint32_t ep = rd_be32(sc + 20);
+	uint8_t hdr[UIMG_HDR_LEN];
 
-	return mg == UIMG_MAGIC && ld == UIMG_LOAD_ADDR &&
-	       ep == UIMG_LOAD_ADDR &&
-	       dsz > 0U && dsz <= (SLOT_SIZE - UIMG_HDR_LEN);
+	if (!(mg == UIMG_MAGIC && ld == UIMG_LOAD_ADDR &&
+	      ep == UIMG_LOAD_ADDR &&
+	      dsz > 0U && dsz <= (SLOT_SIZE - UIMG_HDR_LEN)))
+		return false;
+	/* Match U-Boot zx_page_is_valid_uimg(): header CRC32 must verify. */
+	memcpy(hdr, sc, sizeof(hdr));
+	memset(hdr + 4, 0, 4);
+	return calc_crc32(hdr, sizeof(hdr)) == rd_be32(sc + 4);
+}
+
+/*
+ * True when a 2 MiB + 512 KiB Env boot partition keeps classic 2m slot
+ * positions 0x100000/0x140000 (early layout): factory Stage-2 occupies
+ * 0x0e0000 and 0x0f0000 (not blank and not a deployed 2m-512k Slot A
+ * uImage) while both 256 KiB windows [0x100000,0x140000) and
+ * [0x140000,0x180000) are blank or already hold valid ZWRT uImages.
+ * Mirrors U-Boot zx_ensure_2m_env_probed() and stitch_zte_mtd1.py.
+ */
+static bool is_early_512k_layout(const uint8_t *img, uint32_t img_size)
+{
+	if (img_size < 0x200000U)
+		return false;
+	if (is_all_ff(img + 0x0e0000U, 0x800U) ||
+	    is_valid_slot_uimg(img + 0x0e0000U))
+		return false;
+	if (is_all_ff(img + 0x0f0000U, 0x800U) ||
+	    is_valid_slot_uimg(img + 0x0f0000U))
+		return false;
+	if (!is_all_ff(img + 0x100000U, SLOT_SIZE) &&
+	    !is_valid_slot_uimg(img + 0x100000U))
+		return false;
+	if (!is_all_ff(img + 0x140000U, SLOT_SIZE) &&
+	    !is_valid_slot_uimg(img + 0x140000U))
+		return false;
+	return true;
 }
 
 /*
@@ -1222,7 +1273,10 @@ static int audit_boot_image(const uint8_t *img, uint32_t img_size,
 
 	if (a->prof == &PROF_2M && found_env &&
 	    a->env_off == 0x180000U && a->env_size == 0x80000U) {
-		a->prof = &PROF_2M_512K;
+		if (is_early_512k_layout(img, img_size))
+			a->prof = &PROF_2M_512K_EARLY;
+		else
+			a->prof = &PROF_2M_512K;
 	} else if (a->prof == &PROF_3M && found_env &&
 		   a->env_off == 0x280000U && a->env_size == 0x40000U) {
 		a->prof = &PROF_3M_4K;

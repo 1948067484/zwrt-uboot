@@ -274,6 +274,19 @@ static struct zx_mtd1_layout g_2m = {
 	.env_size = BOARD_STOCK_ENV_SIZE,
 };
 
+/* Single NAND page at [off] is blank (all-FF) or starts with a valid ZWRT
+ * standalone uImage (i.e. a deployed slot). */
+static bool zx_page_free_or_uimg(u32 off)
+{
+	u8 pg[SPINAND_PAGE_SIZE];
+	u8 ecc = 0;
+
+	if (zx_spifc_read_page_raw(off / SPINAND_PAGE_SIZE, pg, 0,
+				   SPINAND_PAGE_SIZE, &ecc) || ecc == 2)
+		return false;
+	return zx_buf_all_ff(pg, SPINAND_PAGE_SIZE) || zx_page_is_valid_uimg(pg);
+}
+
 static void zx_ensure_2m_env_probed(void)
 {
 	u8 pg[SPINAND_PAGE_SIZE];
@@ -329,9 +342,25 @@ static void zx_ensure_2m_env_probed(void)
 	}
 
 	if ((got & 8U) && crcs[3] == scrc) {
-		g_2m.slot_a = 0x000e0000U; g_2m.slot_b = 0x00120000U;
-		g_2m.cfg_off = 0x00160000U; g_2m.cfg_size = 0x00020000U;
-		g_2m.env_size = 0x00080000U; g_2m.verified = true;
+		/* Early 512 KiB Env boards (e.g. CMCC FXM6000 V6F4.AA1.03):
+		 * factory Stage-2 ends before 0x100000 (~0xF2A00), occupying
+		 * 0x0e0000 and 0x0f0000 while classic 2m Slot A/B (0x100000 /
+		 * 0x140000) are blank or hold deployed uImages. Keep those
+		 * slots, 512 KiB Env @0x180000, and disable the cfg pool. */
+		bool early = !zx_page_free_or_uimg(0x000e0000U) &&
+			     !zx_page_free_or_uimg(0x000f0000U) &&
+			     zx_page_free_or_uimg(0x00100000U) &&
+			     zx_page_free_or_uimg(0x00140000U);
+
+		g_2m.env_size = 0x00080000U;
+		g_2m.verified = true;
+		if (early) {
+			g_2m.slot_a = 0x00100000U; g_2m.cfg_off = 0U;
+			g_2m.slot_b = 0x00140000U; g_2m.cfg_size = 0U;
+		} else {
+			g_2m.slot_a = 0x000e0000U; g_2m.cfg_off = 0x00160000U;
+			g_2m.slot_b = 0x00120000U; g_2m.cfg_size = 0x00020000U;
+		}
 	} else if (((got & 2U) && crcs[1] == scrc) || ((got & 1U) && crcs[0] == scrc)) {
 		g_2m.slot_a = 0x00100000U; g_2m.slot_b = 0x00140000U;
 		g_2m.cfg_off = 0x001a0000U; g_2m.cfg_size = 0x00060000U;

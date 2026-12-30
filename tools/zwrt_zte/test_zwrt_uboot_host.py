@@ -418,6 +418,64 @@ def run_tests(uimg_paths: list):
             assert all(b == 0xff for b in g7_u[0x200000:0x280000])
             print("  [PASS] C installer G7716V6 (3m-g7716v6) E2E tests (check/flash/blob-guard/uninstall)")
 
+            # 5g. 2m-512k-early layout (Stage-2 ~0xF2A00 + 512K Env @0x180000, Slot A/B 0x100000/0x140000)
+            stock2_early = bytearray(b"\xff" * 0x200000)
+            stock2_early[0x800:0x804] = struct.pack("<I", 0x14000010)
+            stock2_early[0x20000:0xf2a00] = b"\x55" * (0xf2a00 - 0x20000)
+            stock2_early[0x30000:0x30006] = b"bootm\x00"
+            early_env = b"bootcmd=zxboot\x00bootdelay=1\x00baudrate=115200\x00\x00".ljust(0x80000 - 4, b"\x00")
+            struct.pack_into("<I", stock2_early, 0x180000, zlib.crc32(early_env) & 0xffffffff)
+            stock2_early[0x180004:0x200000] = early_env
+            out_e, meta_e, _ = st.stitch_mtd1(bytes(stock2_early), uimg, "192.168.1.1")
+            assert meta_e["profile"]["name"] == "2m-512k-early"
+            assert out_e[:0x100000] == bytes(stock2_early[:0x100000])
+            assert st.verify_slot_uimage(out_e[0x100000:0x140000])["ip_str"] == "192.168.1.1"
+            assert st.verify_slot_uimage(out_e[0x140000:0x180000])["ip_str"] == "192.168.1.1"
+            assert dict(st.inspect_factory_mtd1(out_e)["env_kv"])["ub_ra"] == "nand read 89200000 100000 40000"
+            # Short foreign blob at 0x0e0000 (0x0f0000 blank) must stay 2m-512k and fail closed
+            junk_e = bytearray(stock2_early)
+            junk_e[0x20000:0xf2a00] = b"\xff" * (0xf2a00 - 0x20000)
+            junk_e[0x20000:0xc8000] = b"\x55" * 0xa8000
+            junk_e[0x30000:0x30006] = b"bootm\x00"
+            junk_e[0x0e0000:0x0e0004] = b"JUNK"
+            try:
+                st.inspect_factory_mtd1(bytes(junk_e))
+                raise AssertionError("short junk at 0x0e0000 misdetected as 2m-512k-early")
+            except ValueError:
+                pass
+            # C installer E2E for 2m-512k-early (check/flash/re-flash/uninstall + bad header CRC guard)
+            f_e_uimg = os.path.join(td, "early-zx279133.uimg")
+            open(f_e_uimg, "wb").write(uimg)
+            inst_e = os.path.join(td, "inst-early")
+            subprocess.run([builder, "--host", "--board", "fxm6000", "--soc", "zx279133",
+                            f_e_uimg, inst_e], check=True, stdout=subprocess.DEVNULL)
+            f_e_in = os.path.join(td, "early_in.bin")
+            f_e_out = os.path.join(td, "early_out.bin")
+            f_e_un = os.path.join(td, "early_un.bin")
+            open(f_e_in, "wb").write(stock2_early)
+            r_echk = subprocess.run([inst_e, "--sim-file", f_e_in, "--check"],
+                                    check=True, capture_output=True, text=True)
+            assert "2m-512k-early" in r_echk.stdout
+            subprocess.run([inst_e, "--sim-file", f_e_in, "--flash", "--sim-out", f_e_out],
+                           check=True, stdout=subprocess.DEVNULL)
+            e_d = open(f_e_out, "rb").read()
+            assert e_d[:0x100000] == bytes(stock2_early[:0x100000])
+            assert e_d[0x100000:0x100000 + len(uimg)] == uimg and e_d[0x140000:0x140000 + len(uimg)] == uimg
+            # Corrupted header CRC in Slot A must fail closed
+            e_corrupt = bytearray(e_d)
+            e_corrupt[0x100010] ^= 0xff
+            f_e_cor = os.path.join(td, "early_corrupt.bin")
+            open(f_e_cor, "wb").write(e_corrupt)
+            r_ecor = subprocess.run([inst_e, "--sim-file", f_e_cor, "--check"],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            assert r_ecor.returncode != 0, "installer failed to reject corrupted uImage header CRC"
+            subprocess.run([inst_e, "--sim-file", f_e_out, "--uninstall", "--sim-out", f_e_un],
+                           check=True, stdout=subprocess.DEVNULL)
+            e_u = open(f_e_un, "rb").read()
+            assert e_u[:0x100000] == bytes(stock2_early[:0x100000])
+            assert all(b == 0xff for b in e_u[0x100000:0x180000])
+            print("  [PASS] 2m-512k-early stitcher & C installer E2E tests (check/flash/hcrc-guard/uninstall)")
+
     # 6. WebUI LZMA1 source-to-header sync & FE->BE route contract check
     gen_web = os.path.join(os.path.dirname(__file__), "gen_web_ui.py")
     subprocess.run([sys.executable, gen_web, "--check"], check=True, stdout=subprocess.DEVNULL)
