@@ -837,6 +837,59 @@ static int zx_soc_uni_serdes_power_on(int serdes_mode)
 		udelay(1000);
 	}
 	return 0;
+#elif BOARD_USES_PON_SERDES
+	const u32 *tbl = (serdes_mode == 1) ? g_soc_serdes_2500basex : g_soc_serdes_sgmii;
+	u32 val, st;
+	int i, t;
+
+	/* Enable PON SerDes PCLK gate (TOPCRM+0x38 BIT(0)) and switch PON PLL to ETH mode */
+	writel(readl((void __iomem *)(ZX_TOPCRM_BASE + 0x38UL)) | BIT(0),
+	       (void __iomem *)(ZX_TOPCRM_BASE + 0x38UL));
+	writel(readl((void __iomem *)(ZX_TOPCRM_BASE + 0x10UL)) & ~(3U << 4),
+	       (void __iomem *)(ZX_TOPCRM_BASE + 0x10UL));
+	writel(readl((void __iomem *)(ZX_TOPCRM_BASE + 0xc4UL)) | BIT(28),
+	       (void __iomem *)(ZX_TOPCRM_BASE + 0xc4UL));
+	val = readl((void __iomem *)(ZX_TOPCRM_BASE + 0xc0UL));
+	writel((val & BIT(30)) | 0x20106454U, (void __iomem *)(ZX_TOPCRM_BASE + 0xc0UL));
+	writel(0x04000000U, (void __iomem *)(ZX_TOPCRM_BASE + 0xc4UL));
+	writel((readl((void __iomem *)(ZX_TOPCRM_BASE + 0x0cUL)) & ~(3U << 8)) | BIT(9),
+	       (void __iomem *)(ZX_TOPCRM_BASE + 0x0cUL));
+
+	/* Reset PON SerDes + APB (LOCAL_RESET bits 0,1 in 0x10e10070) */
+	writel(readl((void __iomem *)ZX_UNI_SERDES_RST_REG) & ~0x03U,
+	       (void __iomem *)ZX_UNI_SERDES_RST_REG);
+	udelay(10000);
+	writel(readl((void __iomem *)ZX_UNI_SERDES_RST_REG) | 0x03U,
+	       (void __iomem *)ZX_UNI_SERDES_RST_REG);
+	udelay(10000);
+
+	for (i = 0; i < 49; i++)
+		writel(tbl[i], (void __iomem *)(ZX_PON_SERDES_BASE + (ulong)i * 4UL));
+
+	writel((readl((void __iomem *)(ZX_PON_SERDES_BASE + 0x90UL)) & ~(3U << 13)) | BIT(14),
+	       (void __iomem *)(ZX_PON_SERDES_BASE + 0x90UL));
+	writel(readl((void __iomem *)(ZX_PON_SERDES_BASE + 0x40UL)) | BIT(15),
+	       (void __iomem *)(ZX_PON_SERDES_BASE + 0x40UL));
+	writel(readl((void __iomem *)(ZX_PON_SERDES_BASE + 0x54UL)) | BIT(0),
+	       (void __iomem *)(ZX_PON_SERDES_BASE + 0x54UL));
+
+	for (t = 500; t > 0; t--) {
+		if (readl((void __iomem *)(ZX_PON_SERDES_BASE + 0xd0UL)) & BIT(0))
+			break;
+		udelay(1000);
+	}
+	if (!(readl((void __iomem *)(ZX_PON_SERDES_BASE + 0xd0UL)) & BIT(0)))
+		return -ETIMEDOUT;
+
+	st = readl((void __iomem *)(ZX_PON_SERDES_BASE + 0xe4UL));
+	if (!(st & BIT(0))) {
+		for (t = 60; t > 0; t--) {
+			if (readl((void __iomem *)(ZX_PON_SERDES_BASE + 0xe4UL)) & BIT(1))
+				break;
+			udelay(1000);
+		}
+	}
+	return 0;
 #else
 #if ZX_HAS_DIRECT_SOC_LAN1
 	const u32 *tbl =

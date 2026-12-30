@@ -19,6 +19,14 @@ config ZWRT_WEB_RECOVERY
 	bool "Compile pure-RAM Web/Telnet/DNS/UDP:37541 recovery suite (`httpd`)"
 	default y
 
+config ZTE_ZX27913X_DENALI_NAND
+	bool "Compile Denali parallel NAND fallback driver (ZX279133/ZX279131)"
+	default y if !ZWRT_BOARD_SR1010
+	help
+	  Enables runtime Denali parallel-NAND controller support for ZX279133
+	  and ZX279131 boards. Disable on pure SPI-NAND targets with tight
+	  256 KiB single-slot budgets (such as ZXSLC SR1010).
+
 config ZTE_ZX27913X_LAN1_2G5
 	bool "Enable lan1 2.5G RJ45 port in U-Boot recovery (ZX279201 10GBASE-R or Direct-SoC XMAC0/XMAC1)"
 	default y

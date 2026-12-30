@@ -1257,6 +1257,7 @@ U_BOOT_CMD(mw, 4, 0, do_zwrt_mw, "memory write [.b, .w, .l]", "addr val [count]"
 #endif
 
 /* --- `zwrtprobe` v1: Table-Driven Zero-Relocation CRC32-Sealed TTL Harvester --- */
+#if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
 struct zwrt_probe_ctx {
 	u32 crc;
 	u32 lines;
@@ -1297,7 +1298,6 @@ static __maybe_unused noinline void probe_mmio_list(struct zwrt_probe_ctx *ctx, 
 	probe_line(ctx, "%s", line);
 }
 
-#if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
 static void probe_clean_str(char *dst, size_t cap, const char *src)
 {
 	size_t i = 0;
@@ -1550,12 +1550,10 @@ static void probe_scan_flash_signatures(struct zwrt_probe_ctx *ctx)
 			last_kind = kind;
 	}
 }
-#endif
 
 static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 {
 	static const u16 mux_offs[]  = { 0x00, 0x04, 0x08, 0x0c, 0x10, 0x14 };
-#if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
 	static const struct { u8 mmd; u16 reg; } c45_regs[] = {
 		{ 1, 0x0000 }, { 1, 0x0001 }, { 7, 0x0000 }, { 7, 0x0001 }, { 7, 0x0013 },
 		{ 0x1e, 0x697a }, { 0x1e, 0x7580 }, { 0x1e, 0x7587 },
@@ -1575,7 +1573,6 @@ static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 #endif
 	static const u16 nppt_offs[] __maybe_unused = { 0x00, 0x10, 0x50, 0x80, 0x84, 0x19c, 0x1000, 0x2438, 0x4000, 0xc000, 0xc004, 0xc008 };
 	static const u16 idm_offs[]  __maybe_unused = { 0x00, 0x04, 0x08, 0x6c, 0x74, 0x84, 0xa0, 0xac, 0x5c0 };
-#endif
 	const char *sub = (argc >= 2) ? argv[1] : "";
 	bool do_keys = !strcmp(sub, "keys") || !strcmp(sub, "all");
 	struct zwrt_probe_ctx ctx = { .crc = 0, .lines = 0 };
@@ -1587,18 +1584,14 @@ static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 
 	(void)cmdtp; (void)flag;
 	zwrt_discover_stock_fdt();
-#if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
 	ni = zx_spifc_get_info();
 	zx_spifc_read_jedec4(j4_a0, j4_dm);
 	zx279201_lan1_get_diag(&ld);
-#endif
 	asm volatile("mrs %0, midr_el1" : "=r"(midr));
 	asm volatile("mrs %0, mpidr_el1" : "=r"(mpidr));
 
-#if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
 	if (do_keys)
 		puts("# ZWRT-PROBE: Press/release each physical button during the 6s KEY_EDGE window!\n");
-#endif
 
 	puts("=== ZWRT-PROBE-BEGIN v1 ===\n");
 	probe_line(&ctx, "META|ver=%s profile=%s model=%s soc=%s is132=%u probe_ro=%u generic_probe=%u dts=%s el_entry=%u el_cur=%u mode=%s",
@@ -1611,7 +1604,6 @@ static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 		   (unsigned long long)g_orig_vbar_el3, (unsigned long long)g_orig_scr_el3,
 		   (unsigned long long)g_orig_vbar_el2,
 		   zwrt_psci_is_ready() ? 1U : 0U, zwrt_psci_mode_name());
-#if IS_ENABLED(CONFIG_ZWRT_PROBE_EDITION)
 #if BOARD_IS_ZX279131
 	/* T60G/ZX279131: PON route register 0x17000080 can hang the bus when the
 	 * XPON domain is unclocked after cold reset; skip it on this SoC.
@@ -1797,15 +1789,6 @@ static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 			mdelay(10);
 		}
 	}
-#else
-	(void)do_keys;
-	(void)ni;
-	(void)ld;
-	(void)j4_a0;
-	(void)j4_dm;
-	(void)mux_offs;
-	probe_line(&ctx, "STOCK_FDT|present=%u addr=0x%lx", g_stock_fdt ? 1U : 0U, (ulong)g_stock_fdt);
-#endif
 
 	printf("=== ZWRT-PROBE-END lines=%u crc32=0x%08x ===\n", ctx.lines, ctx.crc);
 	return CMD_RET_SUCCESS;
@@ -1814,3 +1797,4 @@ static int do_zwrtprobe(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 U_BOOT_CMD(zwrtprobe, 2, 0, do_zwrtprobe,
 	   "CRC32 hardware probe harvester",
 	   "[quick | keys | all]");
+#endif /* CONFIG_ZWRT_PROBE_EDITION */
