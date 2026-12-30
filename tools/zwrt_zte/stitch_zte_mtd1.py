@@ -202,9 +202,14 @@ def inspect_factory_mtd1(mtd1: bytes, force_size: str = None) -> dict:
         f0_ff = all(b == 0xff for b in mtd1[0x0f0000:0x0f0800])
         e0_uimg = _is_valid_slot_uimg(mtd1[0x0e0000:0x0e0000 + SLOT_SIZE])
         f0_uimg = _is_valid_slot_uimg(mtd1[0x0f0000:0x0f0000 + SLOT_SIZE])
+        s10_uimg = _is_valid_slot_uimg(mtd1[0x100000:0x100000 + SLOT_SIZE])
+        s14_uimg = _is_valid_slot_uimg(mtd1[0x140000:0x140000 + SLOT_SIZE])
+        ub_ra = dict(env_kv).get("ub_ra", "")
+        env_early = " 100000 " in f" {ub_ra} "
         if (not e0_ff and not e0_uimg and not f0_ff and not f0_uimg and
-                _slot_window_blank_or_uimg(mtd1, 0x100000) and
-                _slot_window_blank_or_uimg(mtd1, 0x140000)):
+                ((_slot_window_blank_or_uimg(mtd1, 0x100000) and
+                  _slot_window_blank_or_uimg(mtd1, 0x140000)) or
+                 s10_uimg or (env_early and s14_uimg))):
             prof = MTD1_PROFILE_2M_512K_EARLY
         else:
             prof = MTD1_PROFILE_2M_512K
@@ -239,7 +244,8 @@ def inspect_factory_mtd1(mtd1: bytes, force_size: str = None) -> dict:
         raise ValueError("Could not locate Stage-2 '133s'/'132s' header @ 0x20010 or 0x40010!")
 
     # 2m+512K with factory Stage-2 beyond 2m-512k Slot A -> tail-slot profile
-    if prof["name"] == "2m-512k" and env_sz == 0x80000 and env_off == 0x180000:
+    env_early_ub_ra = " 100000 " in f" {dict(env_kv).get('ub_ra', '')} "
+    if prof["name"] == "2m-512k" and env_sz == 0x80000 and env_off == 0x180000 and not env_early_ub_ra:
         tail_a = MTD1_PROFILE_2M_TAIL["slot_a"]
         # Classic 2m-512k slots already populated stay 2m-512k even when a short
         # payload leaves the tail window all-FF.

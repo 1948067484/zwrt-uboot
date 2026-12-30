@@ -274,17 +274,18 @@ static struct zx_mtd1_layout g_2m = {
 	.env_size = BOARD_STOCK_ENV_SIZE,
 };
 
-/* Single NAND page at [off] is blank (all-FF) or starts with a valid ZWRT
- * standalone uImage (i.e. a deployed slot). */
-static bool zx_page_free_or_uimg(u32 off)
+/* Classify page at [off]: 0 = foreign/damaged, 1 = blank all-FF, 2 = valid ZWRT uImage hdr */
+static u8 zx_page_slot_kind(u32 off)
 {
 	u8 pg[SPINAND_PAGE_SIZE];
 	u8 ecc = 0;
 
 	if (zx_spifc_read_page_raw(off / SPINAND_PAGE_SIZE, pg, 0,
 				   SPINAND_PAGE_SIZE, &ecc) || ecc == 2)
-		return false;
-	return zx_buf_all_ff(pg, SPINAND_PAGE_SIZE) || zx_page_is_valid_uimg(pg);
+		return 0;
+	if (zx_buf_all_ff(pg, SPINAND_PAGE_SIZE))
+		return 1;
+	return zx_page_is_valid_uimg(pg) ? 2 : 0;
 }
 
 static void zx_ensure_2m_env_probed(void)
@@ -294,7 +295,9 @@ static void zx_ensure_2m_env_probed(void)
 	u32 end_blk = 0x00200000U / SPINAND_BLK_SIZE;
 	u32 done = 0, scrc = 0, run_crc = 0;
 	u32 crcs[4] = { 0 };
-	u8 got = 0;
+	u8 got = 0, kv_pos = 0;
+	bool env_end = false, env_early_slot_a = false;
+	char kv_buf[64];
 
 	if (g_2m.probed)
 		return;
@@ -310,6 +313,7 @@ static void zx_ensure_2m_env_probed(void)
 			continue;
 		for (p = 0; p < SPINAND_PAGES_PER_BLK && done < 0x00080000U; p++) {
 			u8 ecc = 0;
+			u32 start = (done == 0U) ? 4U : 0U;
 
 			if (zx_spifc_read_page_raw(blk * SPINAND_PAGES_PER_BLK + p,
 						   pg, 0, SPINAND_PAGE_SIZE, &ecc) || ecc == 2)
@@ -333,6 +337,27 @@ static void zx_ensure_2m_env_probed(void)
 			} else {
 				run_crc = crc32(run_crc, pg, SPINAND_PAGE_SIZE);
 			}
+			if (!env_end) {
+				u32 k;
+
+				for (k = start; k < SPINAND_PAGE_SIZE; k++) {
+					u8 b = pg[k];
+
+					if (b == 0) {
+						if (kv_pos == 0) {
+							env_end = true;
+							break;
+						}
+						kv_buf[kv_pos] = '\0';
+						if (!strncmp(kv_buf, "ub_ra=", 6) &&
+						    strstr(kv_buf + 6, " 100000 "))
+							env_early_slot_a = true;
+						kv_pos = 0;
+					} else if (kv_pos < sizeof(kv_buf) - 1U) {
+						kv_buf[kv_pos++] = (char)b;
+					}
+				}
+			}
 			done += SPINAND_PAGE_SIZE;
 			if (done == 0x00010000U) { crcs[0] = run_crc; got |= 1U; }
 			if (done == 0x00020000U) { crcs[1] = run_crc; got |= 2U; }
@@ -345,12 +370,19 @@ static void zx_ensure_2m_env_probed(void)
 		/* Early 512 KiB Env boards (e.g. CMCC FXM6000 V6F4.AA1.03):
 		 * factory Stage-2 ends before 0x100000 (~0xF2A00), occupying
 		 * 0x0e0000 and 0x0f0000 while classic 2m Slot A/B (0x100000 /
-		 * 0x140000) are blank or hold deployed uImages. Keep those
-		 * slots, 512 KiB Env @0x180000, and disable the cfg pool. */
-		bool early = !zx_page_free_or_uimg(0x000e0000U) &&
-			     !zx_page_free_or_uimg(0x000f0000U) &&
-			     zx_page_free_or_uimg(0x00100000U) &&
-			     zx_page_free_or_uimg(0x00140000U);
+		 * 0x140000) hold blank or deployed uImages. Also preserve the
+		 * early dual-slot layout when one slot is damaged (Slot A valid
+		 * uImage, OR verified 512K Env ub_ra targets 0x100000 with valid
+		 * Slot B) so single-slot self-healing works and never falls
+		 * through to 2m-tail. */
+		u8 k_e0 = zx_page_slot_kind(0x000e0000U);
+		u8 k_f0 = zx_page_slot_kind(0x000f0000U);
+		u8 k_10 = zx_page_slot_kind(0x00100000U);
+		u8 k_14 = zx_page_slot_kind(0x00140000U);
+		bool early = (k_e0 == 0 && k_f0 == 0) &&
+			     ((k_10 != 0 && k_14 != 0) ||
+			      k_10 == 2 ||
+			      (env_early_slot_a && k_14 == 2));
 
 		g_2m.env_size = 0x00080000U;
 		g_2m.verified = true;
@@ -381,7 +413,8 @@ static void zx_ensure_2m_env_probed(void)
 	 * when either 0x140000 holds a verified ZWRT uImage (deployed) or 0x0e0000/0x100000/0x120000
 	 * all hold dense non-FF factory Stage-2 while 0x140000 is virgin 0xFF (TTL RAM-boot).
 	 */
-	if (g_2m.verified && g_2m.env_size == 0x00080000U && g_2m.cfg_off == 0x00160000U) {
+	if (g_2m.verified && g_2m.env_size == 0x00080000U &&
+	    g_2m.cfg_off == 0x00160000U && !env_early_slot_a) {
 		u8 ok = 0, ff = 0, uimg = 0, dense = 0;
 		u32 i;
 
@@ -3328,7 +3361,40 @@ int zx_ubi_find_volume_by_name(const char *part_name, const char *vol_name,
 	return -ENOENT;
 }
 
+noinline bool zx_ubi_read_blk_ec_seq(u32 blk, u32 *seq_out)
+{
+	struct ubi_ec_hdr ec;
+
+	if (zx_spifc_block_is_bad(blk))
+		return false;
+	if (!ubi_read_peb_headers(blk, &ec, NULL, NULL))
+		return false;
+	if (seq_out)
+		*seq_out = be32_to_cpu(ec.image_seq);
+	return true;
+}
+
 /* --- Dual-Slot U-Boot Updater & Persistent LAN IP --- */
+static noinline bool zx_slot_data_crc_ok(u32 s_pg, u8 *pg_buf)
+{
+	u32 dsize = be32_to_cpup((const __be32 *)(pg_buf + 12));
+	u32 exp_dcrc = be32_to_cpup((const __be32 *)(pg_buf + 24));
+	u32 first = min_t(u32, dsize, SPINAND_PAGE_SIZE - 64U);
+	u32 dcrc = crc32(0, pg_buf + 64, first);
+	u32 rem = dsize - first, p;
+
+	for (p = 1U; rem > 0U && p < UBOOT_SLOT_PAGES; p++) {
+		u8 ecc = 0;
+		u32 take = min_t(u32, rem, SPINAND_PAGE_SIZE);
+
+		if (zx_spifc_read_page_raw(s_pg + p, pg_buf, 0, SPINAND_PAGE_SIZE, &ecc) || ecc == 2)
+			return false;
+		dcrc = crc32(dcrc, pg_buf, take);
+		rem -= take;
+	}
+	return rem == 0U && dcrc == exp_dcrc;
+}
+
 static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf, u8 slot_mask, u8 *damaged_mask_out)
 {
 	if (damaged_mask_out)
@@ -3497,8 +3563,8 @@ static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf, u8 slot_mask, u8 *damaged
 				continue;
 			}
 			if (!page_is_all_ff(pg_buf)) {
-				if (!zx_page_is_valid_uimg(pg_buf)) {
-					printf("zwrt_slot: slot %u bad uimg hdr\n", i);
+				if (!zx_page_is_valid_uimg(pg_buf) || !zx_slot_data_crc_ok(s_pg, pg_buf)) {
+					printf("zwrt_slot: slot %u bad uimg\n", i);
 					state[i] = SLOT_DAMAGED;
 					dmg_mask |= BIT(i);
 				} else {
@@ -3644,10 +3710,25 @@ int zwrt_update_uboot_slots(const u8 *uimg, u32 len, u8 slot_mask)
 	return 0;
 }
 
+static noinline bool zx_uimg_buf_valid(const u8 *buf, u32 *dsize_out)
+{
+	u32 dsize;
+
+	if (!zx_page_is_valid_uimg(buf))
+		return false;
+	dsize = be32_to_cpup((const __be32 *)(buf + 12));
+	if (dsize < 1024U || dsize > (UBOOT_SLOT_SIZE - 64U))
+		return false;
+	if (crc32(0, buf + 64, dsize) != be32_to_cpup((const __be32 *)(buf + 24)))
+		return false;
+	*dsize_out = dsize;
+	return true;
+}
+
 int zwrt_save_lan_ip(u8 third_octet)
 {
 	u8 *slot_img = (u8 *)ZWRT_DUMP_SCRATCH_ADDR;
-	u32 dsize, dcrc, hcrc, hit_off = 0;
+	u32 dsize = 0, dcrc, hcrc, hit_off = 0;
 	__be32 *hdr32 = (__be32 *)slot_img;
 	char ip_s[20], srv_s[20];
 
@@ -3655,21 +3736,13 @@ int zwrt_save_lan_ip(u8 third_octet)
 		return -EINVAL;
 	{
 		int r1 = zx_nand_read_skip_bad(UBOOT_SLOT_A_OFF, UBOOT_SLOT_SIZE, slot_img, UBOOT_SLOT_SIZE);
-		u32 m1 = be32_to_cpu(hdr32[0]);
-		if (r1 || m1 != 0x27051956U) {
+		if (r1 || !zx_uimg_buf_valid(slot_img, &dsize)) {
 			int r2 = zx_nand_read_skip_bad(UBOOT_SLOT_B_OFF, UBOOT_SLOT_SIZE, slot_img, UBOOT_SLOT_SIZE);
-			u32 m2 = be32_to_cpu(hdr32[0]);
-			if (r2 || m2 != 0x27051956U) {
-				printf("zwrtip: read slotA(0x%x) r=%d m=0x%08x slotB(0x%x) r=%d m=0x%08x\n",
-				       UBOOT_SLOT_A_OFF, r1, m1, UBOOT_SLOT_B_OFF, r2, m2);
-				return -ENOENT;
+			if (r2 || !zx_uimg_buf_valid(slot_img, &dsize)) {
+				printf("zwrtip: no valid slot (rA=%d rB=%d)\n", r1, r2);
+				return -EBADMSG;
 			}
 		}
-	}
-	dsize = be32_to_cpu(hdr32[3]);
-	if (dsize < 1024U || dsize > (UBOOT_SLOT_SIZE - 64U)) {
-		printf("zwrtip: bad dsize=%u (slot=%u)\n", dsize, UBOOT_SLOT_SIZE);
-		return -EINVAL;
 	}
 
 	if (!zwrt_find_ip_record_offset(slot_img, 64U, 64U + dsize, &hit_off)) {

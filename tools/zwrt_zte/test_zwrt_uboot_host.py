@@ -443,9 +443,17 @@ def run_tests(uimg_paths: list):
                 raise AssertionError("short junk at 0x0e0000 misdetected as 2m-512k-early")
             except ValueError:
                 pass
-            # C installer E2E for 2m-512k-early (check/flash/re-flash/uninstall + bad header CRC guard)
+            # C installer E2E for 2m-512k-early using a realistic ~255 KiB uImage
+            # (check/flash/re-flash/uninstall + corrupted Slot A/B must NEVER misclassify as 2m-tail)
+            full_pay = uimg[64:] + b"\xaa" * (258560 - len(uimg))
+            full_hdr = bytearray(uimg[:64])
+            struct.pack_into(">I", full_hdr, 12, len(full_pay))
+            struct.pack_into(">I", full_hdr, 24, zlib.crc32(full_pay) & 0xffffffff)
+            full_hdr[4:8] = b"\x00\x00\x00\x00"
+            struct.pack_into(">I", full_hdr, 4, zlib.crc32(full_hdr) & 0xffffffff)
+            uimg_full = bytes(full_hdr) + full_pay
             f_e_uimg = os.path.join(td, "early-zx279133.uimg")
-            open(f_e_uimg, "wb").write(uimg)
+            open(f_e_uimg, "wb").write(uimg_full)
             inst_e = os.path.join(td, "inst-early")
             subprocess.run([builder, "--host", "--board", "fxm6000", "--soc", "zx279133",
                             f_e_uimg, inst_e], check=True, stdout=subprocess.DEVNULL)
@@ -460,21 +468,32 @@ def run_tests(uimg_paths: list):
                            check=True, stdout=subprocess.DEVNULL)
             e_d = open(f_e_out, "rb").read()
             assert e_d[:0x100000] == bytes(stock2_early[:0x100000])
-            assert e_d[0x100000:0x100000 + len(uimg)] == uimg and e_d[0x140000:0x140000 + len(uimg)] == uimg
-            # Corrupted header CRC in Slot A must fail closed
-            e_corrupt = bytearray(e_d)
-            e_corrupt[0x100010] ^= 0xff
-            f_e_cor = os.path.join(td, "early_corrupt.bin")
-            open(f_e_cor, "wb").write(e_corrupt)
-            r_ecor = subprocess.run([inst_e, "--sim-file", f_e_cor, "--check"],
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            assert r_ecor.returncode != 0, "installer failed to reject corrupted uImage header CRC"
+            assert e_d[0x100000:0x100000 + len(uimg_full)] == uimg_full
+            assert e_d[0x140000:0x140000 + len(uimg_full)] == uimg_full
+            # Corrupted header CRC in Slot A or Slot B on a full-size 255 KiB image must fail closed
+            # under 2m-512k-early (must NOT silently misclassify as 2m-tail in either stitcher or installer)
+            for tag, cor_off in (("slotA", 0x100010), ("slotB", 0x140010)):
+                e_corrupt = bytearray(e_d)
+                e_corrupt[cor_off] ^= 0xff
+                try:
+                    st.inspect_factory_mtd1(bytes(e_corrupt))
+                    raise AssertionError(f"stitch_zte_mtd1 accepted 2m-512k-early with corrupted {tag}")
+                except ValueError:
+                    pass
+                f_e_cor = os.path.join(td, f"early_corrupt_{tag}.bin")
+                open(f_e_cor, "wb").write(e_corrupt)
+                r_ecor = subprocess.run([inst_e, "--sim-file", f_e_cor, "--check"],
+                                        capture_output=True, text=True)
+                assert r_ecor.returncode != 0, f"installer accepted 2m-512k-early corrupted {tag}: {r_ecor.stdout}"
+                assert "2m-tail" not in (r_ecor.stdout + r_ecor.stderr), (
+                    f"installer misclassified corrupted {tag} 2m-512k-early as 2m-tail"
+                )
             subprocess.run([inst_e, "--sim-file", f_e_out, "--uninstall", "--sim-out", f_e_un],
                            check=True, stdout=subprocess.DEVNULL)
             e_u = open(f_e_un, "rb").read()
             assert e_u[:0x100000] == bytes(stock2_early[:0x100000])
             assert all(b == 0xff for b in e_u[0x100000:0x180000])
-            print("  [PASS] 2m-512k-early stitcher & C installer E2E tests (check/flash/hcrc-guard/uninstall)")
+            print("  [PASS] 2m-512k-early stitcher & C installer E2E tests (check/flash/255K-corrupt-slotAB-guard/uninstall)")
 
     # 6. WebUI LZMA1 source-to-header sync & FE->BE route contract check
     gen_web = os.path.join(os.path.dirname(__file__), "gen_web_ui.py")
@@ -532,15 +551,25 @@ def run_tests(uimg_paths: list):
     assert bus_ff == ["g7611v2.h", "sk_d849l.h"], f"Unexpected BUS=0xff profiles: {bus_ff}"
     print(f"  [PASS] MDIO0 pad isolation guard ({len(bus_ff)} internal-GEPHY-only ZX279133 profiles)")
 
-    # 9. Dual-slot single-damage self-heal guard (Issue #24)
+    # 9. Dual-slot single-damage self-heal, data-CRC & UBI EC CRC32 guards (Issues #21/#24 & PR #22)
     nand_c = open(os.path.join(repo_root, "board/zte/zx27913x/zx27913x_spifc_nand.c"), encoding="utf-8").read()
+    boot_c = open(os.path.join(repo_root, "board/zte/zx27913x/zwrt_boot.c"), encoding="utf-8").read()
     assert "state[sib] != SLOT_VALID" in nand_c and "sole healthy" in nand_c, (
         "zx_verify_live_mtd1_slots_safe must require healthy sibling SLOT_VALID and protect sole healthy slot"
+    )
+    assert "zx_slot_data_crc_ok" in nand_c and "zx_uimg_buf_valid" in nand_c, (
+        "Slot self-heal and zwrt_save_lan_ip must verify full uImage payload CRC32 before trusting or re-signing a slot"
+    )
+    assert "env_early_slot_a" in nand_c, (
+        "zx_ensure_2m_env_probed must keep 2m-512k-early active on single-slot damage via verified ub_ra"
     )
     assert "if (damaged_mask == BIT(0) && UBOOT_SLOT_A_OFF != UBOOT_SLOT_B_OFF)" in nand_c, (
         "zwrt_update_uboot_slots must heal damaged Slot A before touching healthy Slot B on slot=both"
     )
-    print("  [PASS] Dual-slot self-heal invariant guard (Issue #24)")
+    assert "zx_ubi_read_blk_ec_seq" in nand_c and "zx_ubi_read_blk_ec_seq" in boot_c, (
+        "sync_fdt_partitions stale-ZWPT guard must reuse CRC32-verified ubi_read_peb_headers via zx_ubi_read_blk_ec_seq"
+    )
+    print("  [PASS] Dual-slot self-heal, payload-CRC, 2m-512k-early & UBI-EC-CRC32 guards")
 
     # 10. Generic OEM SoC compatible hint guard (zte,132 / zte,133 / zte,132s / zte,133s; Issue #25)
     inst_c = open(os.path.join(repo_root, "tools/zwrt_zte/zwrt_uboot_install.c"), encoding="utf-8").read()

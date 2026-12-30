@@ -1126,58 +1126,32 @@ static void fdt_enable_stock_spifc(void *fdt)
 }
 
 /*
- * Read the UBI EC header of erase block @off and return its image_seq.
- * Unused/erased PEBs carry an EC header without a VID header, so only EC
- * fields are checked.
- */
-static noinline bool zwrt_flash_read_ec(u32 off, u32 *seq)
-{
-	u8 ec[32];
-	u8 ecc = 0;
-	u32 vid_off, data_off;
-
-	if ((off % SPINAND_BLK_SIZE) ||
-	    zx_spifc_block_is_bad(off / SPINAND_BLK_SIZE))
-		return false;
-	if (zx_spifc_read_page_raw(off / SPINAND_PAGE_SIZE, ec, 0, sizeof(ec), &ecc) ||
-	    ecc == 2 || memcmp(ec, "UBI#", 4) || ec[4] != 1)
-		return false;
-	vid_off = ((u32)ec[16] << 24) | ((u32)ec[17] << 16) |
-		  ((u32)ec[18] << 8) | (u32)ec[19];
-	data_off = ((u32)ec[20] << 24) | ((u32)ec[21] << 16) |
-		   ((u32)ec[22] << 8) | (u32)ec[23];
-	if ((vid_off % SPINAND_PAGE_SIZE) || (data_off % SPINAND_PAGE_SIZE) ||
-	    vid_off >= data_off || data_off > SPINAND_BLK_SIZE)
-		return false;
-	*seq = ((u32)ec[24] << 24) | ((u32)ec[25] << 16) |
-	       ((u32)ec[26] << 8) | (u32)ec[27];
-	return true;
-}
-
-/*
  * True only when [off, off + size) begins a UBI image on flash: its first
- * good PEB has a valid UBI EC header whose image_seq differs from the
- * preceding good PEB (rejecting mid-image offsets).
+ * good PEB has a CRC32-verified UBI EC header whose image_seq differs from
+ * the preceding good PEB (rejecting mid-image offsets).
  */
 static noinline bool zwrt_flash_offset_is_ubi_start(u32 off, u32 size)
 {
 	u32 seq, prev_seq, cur = off, tries;
 
-	if ((off % SPINAND_BLK_SIZE) || size < SPINAND_BLK_SIZE)
+	if ((off % SPINAND_BLK_SIZE) || size < SPINAND_BLK_SIZE ||
+	    off > 0xffffffffU - size)
 		return false;
 	for (tries = 0; tries < 4U && cur + SPINAND_BLK_SIZE <= off + size;
 	     tries++, cur += SPINAND_BLK_SIZE) {
 		if (!zx_spifc_block_is_bad(cur / SPINAND_BLK_SIZE))
 			break;
 	}
-	if (cur + SPINAND_BLK_SIZE > off + size || !zwrt_flash_read_ec(cur, &seq))
+	if (cur + SPINAND_BLK_SIZE > off + size ||
+	    !zx_ubi_read_blk_ec_seq(cur / SPINAND_BLK_SIZE, &seq))
 		return false;
 	for (tries = 1U; tries <= 4U && off >= tries * SPINAND_BLK_SIZE; tries++) {
 		u32 prev = off - tries * SPINAND_BLK_SIZE;
 
 		if (zx_spifc_block_is_bad(prev / SPINAND_BLK_SIZE))
 			continue;
-		if (zwrt_flash_read_ec(prev, &prev_seq) && prev_seq == seq)
+		if (zx_ubi_read_blk_ec_seq(prev / SPINAND_BLK_SIZE, &prev_seq) &&
+		    prev_seq == seq)
 			return false;
 		break;
 	}
@@ -2018,7 +1992,8 @@ static int zx_poll_uart_abort(void)
 	return ZX_ABORT_NONE;
 }
 
-static noinline bool zx_net_abort_try_bringup(struct udevice **dev_out, u8 our_mac[6], u32 *our_ip_be_out)
+/* Returns 1 if active LAN link brought up, 0 if no active port yet, -1 on eth_init failure */
+static noinline int zx_net_abort_try_bringup(struct udevice **dev_out, u8 our_mac[6], u32 *our_ip_be_out)
 {
 	struct udevice *dev = *dev_out;
 	const char *ip_str;
@@ -2029,10 +2004,10 @@ static noinline bool zx_net_abort_try_bringup(struct udevice **dev_out, u8 our_m
 		dev = NULL;
 	*dev_out = dev;
 	if (!dev || eth_init() < 0)
-		return false;
+		return -1;
 	if (!zx_eth_get_active_mask()) {
 		eth_halt();
-		return false;
+		return 0;
 	}
 	memcpy(our_mac, ((struct eth_pdata *)dev_get_plat(dev))->enetaddr, 6);
 	ip_str = env_get("ipaddr");
@@ -2042,7 +2017,7 @@ static noinline bool zx_net_abort_try_bringup(struct udevice **dev_out, u8 our_m
 	*our_ip_be_out = string_to_ip(ip_str).s_addr;
 	printf("zwrtboot: LAN mask=0x%x UDP:%u\n",
 	       zx_eth_get_active_mask(), ZX_NET_ABORT_LISTEN_PORT);
-	return true;
+	return 1;
 }
 
 int zx_net_abort_poll_window(u32 default_window_ms)
@@ -2086,10 +2061,14 @@ int zx_net_abort_poll_window(u32 default_window_ms)
 		goto uart_triggered;
 
 	/* Bring up UDP :37541 listener only if physical LAN carrier is active (< 2 ms check when unplugged) */
-	if (net_en && zx_eth_any_phy_linked_fast())
-		eth_up = zx_net_abort_try_bringup(&dev, our_mac, &our_ip_be);
-	else if (!blink_los)
+	if (net_en && zx_eth_any_phy_linked_fast()) {
+		int rc = zx_net_abort_try_bringup(&dev, our_mac, &our_ip_be);
+		eth_up = (rc > 0);
+		if (rc < 0)
+			net_en = false;
+	} else if (!blink_los) {
 		return ZX_ABORT_NONE;
+	}
 
 	for (;;) {
 		ulong elapsed = get_timer(t0);
@@ -2121,8 +2100,12 @@ int zx_net_abort_poll_window(u32 default_window_ms)
 		if (!eth_up) {
 			if (net_en && (elapsed - last_link_ms) >= 200UL) {
 				last_link_ms = elapsed;
-				if (zx_eth_any_phy_linked_fast())
-					eth_up = zx_net_abort_try_bringup(&dev, our_mac, &our_ip_be);
+				if (zx_eth_any_phy_linked_fast()) {
+					int rc = zx_net_abort_try_bringup(&dev, our_mac, &our_ip_be);
+					eth_up = (rc > 0);
+					if (rc < 0)
+						net_en = false;
+				}
 			}
 			if (!eth_up) {
 				udelay(1000);

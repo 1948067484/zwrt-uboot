@@ -512,16 +512,25 @@ static bool is_valid_slot_uimg(const uint8_t *sc)
 	return calc_crc32(hdr, sizeof(hdr)) == rd_be32(sc + 4);
 }
 
+static const char *find_env_val(const struct boot_audit *a, const char *key);
+
 /*
  * True when a 2 MiB + 512 KiB Env boot partition keeps classic 2m slot
  * positions 0x100000/0x140000 (early layout): factory Stage-2 occupies
  * 0x0e0000 and 0x0f0000 (not blank and not a deployed 2m-512k Slot A
  * uImage) while both 256 KiB windows [0x100000,0x140000) and
- * [0x140000,0x180000) are blank or already hold valid ZWRT uImages.
+ * [0x140000,0x180000) are blank/valid uImages, OR one slot is already a
+ * deployed 2m-512k-early uImage (Slot A valid uImage, or verified 512K Env
+ * ub_ra targets 0x100000 with valid Slot B) so a corrupted sibling fails
+ * closed under 2m-512k-early rather than misclassifying as 2m-tail.
  * Mirrors U-Boot zx_ensure_2m_env_probed() and stitch_zte_mtd1.py.
  */
-static bool is_early_512k_layout(const uint8_t *img, uint32_t img_size)
+static bool is_early_512k_layout(const uint8_t *img, uint32_t img_size,
+				 const struct boot_audit *a)
 {
+	bool s10_uimg, s14_uimg, s10_ok, s14_ok, env_early;
+	const char *ub_ra;
+
 	if (img_size < 0x200000U)
 		return false;
 	if (is_all_ff(img + 0x0e0000U, 0x800U) ||
@@ -530,13 +539,13 @@ static bool is_early_512k_layout(const uint8_t *img, uint32_t img_size)
 	if (is_all_ff(img + 0x0f0000U, 0x800U) ||
 	    is_valid_slot_uimg(img + 0x0f0000U))
 		return false;
-	if (!is_all_ff(img + 0x100000U, SLOT_SIZE) &&
-	    !is_valid_slot_uimg(img + 0x100000U))
-		return false;
-	if (!is_all_ff(img + 0x140000U, SLOT_SIZE) &&
-	    !is_valid_slot_uimg(img + 0x140000U))
-		return false;
-	return true;
+	s10_uimg = is_valid_slot_uimg(img + 0x100000U);
+	s14_uimg = is_valid_slot_uimg(img + 0x140000U);
+	s10_ok = is_all_ff(img + 0x100000U, SLOT_SIZE) || s10_uimg;
+	s14_ok = is_all_ff(img + 0x140000U, SLOT_SIZE) || s14_uimg;
+	ub_ra = find_env_val(a, "ub_ra");
+	env_early = (ub_ra && strstr(ub_ra, " 100000 ") != NULL);
+	return (s10_ok && s14_ok) || s10_uimg || (env_early && s14_uimg);
 }
 
 /*
@@ -557,6 +566,11 @@ static bool is_tail_slot_layout(const uint8_t *img, uint32_t img_size,
 
 	if (a->prof != p || a->env_off != 0x180000U || a->env_size != 0x80000U)
 		return false;
+	{
+		const char *ub_ra = find_env_val(a, "ub_ra");
+		if (ub_ra && strstr(ub_ra, " 100000 ") != NULL)
+			return false;
+	}
 	if (PROF_2M_TAIL.slot_a + SLOT_SIZE > img_size)
 		return false;
 	if (a->s2_end > PROF_2M_TAIL.slot_a)
@@ -1273,7 +1287,7 @@ static int audit_boot_image(const uint8_t *img, uint32_t img_size,
 
 	if (a->prof == &PROF_2M && found_env &&
 	    a->env_off == 0x180000U && a->env_size == 0x80000U) {
-		if (is_early_512k_layout(img, img_size))
+		if (is_early_512k_layout(img, img_size, a))
 			a->prof = &PROF_2M_512K_EARLY;
 		else
 			a->prof = &PROF_2M_512K;

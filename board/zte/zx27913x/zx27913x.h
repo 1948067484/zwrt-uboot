@@ -461,6 +461,7 @@ int zx_ubi_read_volume(const char *part_name, u32 vol_id, u8 *dst, u32 max_len,
 		       u32 *out_len, char *vol_name_out, size_t name_cap);
 int zx_ubi_find_volume_by_name(const char *part_name, const char *vol_name,
 			       u32 *vol_id_out);
+bool zx_ubi_read_blk_ec_seq(u32 blk, u32 *seq_out);
 
 void zwpt_get_table(struct zwpt_table *out, bool *is_custom);
 int zwpt_get_part(const char *name, u32 *off_out, u32 *size_out);
