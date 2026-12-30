@@ -577,8 +577,17 @@ static void zx_board_apply_pinctrl_and_phy_release(void)
 	 * pads cannot corrupt on-chip GEPHYs 0x0b..0x0d (matches zx279133-star-sg350h.dts).
 	 */
 	zx_pinctrl_mux_mdio1();
-#else
+#elif BOARD_EXT_PHY_MDIO_BUS == 0U
 	zx_pinctrl_mux_mdio0();
+#elif !BOARD_IS_ZX279132 && !BOARD_IS_ZX279131
+	/* ZX279133 internal-GEPHY-only board (BOARD_EXT_PHY_MDIO_BUS == 0xffU, e.g.
+	 * SK-D849L, G7611V2): isolate external pads p2-10/p2-11 from MDIO0 by
+	 * setting pin35 (bits[14:13]) = 3 and pin36 (bits[17:15]) = 1 -> 0x10e20008
+	 * bits[17:13] = 0x7 (0xe000), matching stock U-Boot's "external MDIO0
+	 * disabled" csel path so floating pads cannot corrupt on-chip GE PHYs.
+	 */
+	(void)zx_pinctrl_set_pin_mux(35U, 3U, false);
+	(void)zx_pinctrl_set_pin_mux(36U, 1U, false);
 #endif
 #if BOARD_PHY_RST_GPIO >= 0
 	(void)zx_pinctrl_mux_gpio((unsigned int)BOARD_PHY_RST_GPIO);
