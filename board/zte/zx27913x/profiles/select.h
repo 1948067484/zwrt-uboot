@@ -72,6 +72,8 @@
 #include "g301.h"
 #elif defined(CONFIG_ZWRT_BOARD_G100)
 #include "g100.h"
+#elif defined(CONFIG_ZWRT_BOARD_G7716V6)
+#include "g7716v6.h"
 #elif defined(CONFIG_ZWRT_BOARD_ZX279133_PROBE)
 #include "zx279133_probe.h"
 #elif defined(CONFIG_ZWRT_BOARD_ZX279132_PROBE)

@@ -1216,5 +1216,6 @@ dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279132-cmdc-hx5-fm1pro-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279132-zte-hx5-fm1pro-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279132-zte-g301-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279132-zte-g100-uboot.dtb
+dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-zte-g7716v6-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-zte-probe-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279132-zte-probe-uboot.dtb

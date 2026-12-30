@@ -81,6 +81,8 @@ BOARD_ORDER = [
     "g301",
     # ZX279132 1 GiB DDR / 512 MiB 4K-page SPI-NAND
     "g100",
+    # ZTE 3m ZX279133 boards with custom virgin tail slot window
+    "g7716v6",
 ]
 
 
@@ -1222,6 +1224,19 @@ def emit_one_profile_header(b: dict) -> str:
     else:
         out.append("#define BOARD_RO_PART_COUNT       0U")
         out.append('#define BOARD_RO_PART_ITEMS       { "", 0U, 0U, 0U }')
+
+    # Per-board dual-slot offset override inside the 3 MiB boot partition.
+    # G7716V6 carries two 384 KiB signed OEM blobs @0x140000 and @0x1a0000,
+    # so Slot A/B move into the virgin [0x200000, 0x280000) window.
+    board_slot_overrides = {
+        "g7716v6": (0x00200000, 0x00240000),
+    }
+    if b["slug"] in board_slot_overrides:
+        sa, sb = board_slot_overrides[b["slug"]]
+        out.append("")
+        out.append("/* Stock factory boot data leaves a board-specific virgin tail window */")
+        out.append(f"#define BOARD_UBOOT_SLOT_A_OFF    0x{sa:08x}U")
+        out.append(f"#define BOARD_UBOOT_SLOT_B_OFF    0x{sb:08x}U")
 
     out.append("")
     out.append(f"#endif /* {guard} */")

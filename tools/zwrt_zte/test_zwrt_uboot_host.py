@@ -389,6 +389,35 @@ def run_tests(uimg_paths: list):
             assert sr_ukvs["bootcmd"] == sr_bc and "ub_boot" not in sr_ukvs
             print("  [PASS] C installer SR1010 1 MiB (1m-sr1010) E2E tests (check/flash/idempotent/uninstall)")
 
+            # 5f. C installer G7716V6 3m-g7716v6 E2E (preserves OEM signed blobs @0x140000..0x200000)
+            f_g7_uimg = os.path.join(td, "g7716v6-zx279133.uimg")
+            open(f_g7_uimg, "wb").write(uimg)
+            inst_g7 = os.path.join(td, "inst-g7716v6")
+            subprocess.run([builder, "--host", "--board", "g7716v6", "--soc", "zx279133",
+                            "--compat", "zte,g7716v6", f_g7_uimg, inst_g7],
+                           check=True, stdout=subprocess.DEVNULL)
+            stock3_g7 = bytearray(make_stock_mtd1(0x300000, b"133s", with_k1024=True, with_bootzpon=False))
+            stock3_g7[0x140000:0x1a0000] = b"\xa5" * 0x60000
+            stock3_g7[0x1a0000:0x200000] = b"\x5a" * 0x60000
+            f_g7_in = os.path.join(td, "g7716v6_mtd0.bin")
+            f_g7_out = os.path.join(td, "g7716v6_out.bin")
+            f_g7_un = os.path.join(td, "g7716v6_un.bin")
+            open(f_g7_in, "wb").write(stock3_g7)
+            r_g7_chk = subprocess.run([inst_g7, "--sim-file", f_g7_in, "--check"],
+                                      check=True, capture_output=True, text=True)
+            assert "3m-g7716v6" in r_g7_chk.stdout
+            subprocess.run([inst_g7, "--sim-file", f_g7_in, "--flash", "--sim-out", f_g7_out],
+                           check=True, stdout=subprocess.DEVNULL)
+            g7_d = open(f_g7_out, "rb").read()
+            assert g7_d[:0x200000] == bytes(stock3_g7[:0x200000]), "G7716V6 OEM signed blobs @0x140000..0x200000 altered!"
+            assert g7_d[0x200000:0x200000 + len(uimg)] == uimg and g7_d[0x240000:0x240000 + len(uimg)] == uimg
+            subprocess.run([inst_g7, "--sim-file", f_g7_out, "--uninstall", "--sim-out", f_g7_un],
+                           check=True, stdout=subprocess.DEVNULL)
+            g7_u = open(f_g7_un, "rb").read()
+            assert g7_u[:0x200000] == bytes(stock3_g7[:0x200000])
+            assert all(b == 0xff for b in g7_u[0x200000:0x280000])
+            print("  [PASS] C installer G7716V6 (3m-g7716v6) E2E tests (check/flash/blob-guard/uninstall)")
+
     # 6. WebUI LZMA1 source-to-header sync & FE->BE route contract check
     gen_web = os.path.join(os.path.dirname(__file__), "gen_web_ui.py")
     subprocess.run([sys.executable, gen_web, "--check"], check=True, stdout=subprocess.DEVNULL)

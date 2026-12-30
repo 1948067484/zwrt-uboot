@@ -120,9 +120,16 @@ static inline bool zx_mtd1_tail_slot_active(void) { return zx_mtd1_layout()->tai
 #define ZWRT_CFG_POOL_OFF        0x002c0000U
 #define ZWRT_CFG_POOL_SIZE       0x00040000U
 #else
-/* 3 MiB u-boot partition tail dual-slot + 3-block zero-wear cfg pool (SOBS v1.0) */
+/* 3 MiB u-boot partition tail dual-slot + 3-block zero-wear cfg pool (SOBS v1.0).
+ * Boards whose factory Stage-2/signed blobs reach 0x200000 (e.g. G7716V6) override
+ * the slot offsets in their board profile so slots land in the virgin tail window. */
+#ifdef BOARD_UBOOT_SLOT_A_OFF
+#define UBOOT_SLOT_A_OFF         BOARD_UBOOT_SLOT_A_OFF
+#define UBOOT_SLOT_B_OFF         BOARD_UBOOT_SLOT_B_OFF
+#else
 #define UBOOT_SLOT_A_OFF         0x001c0000U
 #define UBOOT_SLOT_B_OFF         0x00220000U
+#endif
 #define UBOOT_SLOT_SIZE          0x00040000U
 #define UBOOT_STOCK_ENV_OFF      0x00280000U
 #define UBOOT_STOCK_ENV_SIZE     0x00020000U

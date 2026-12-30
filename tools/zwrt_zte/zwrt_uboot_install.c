@@ -101,6 +101,25 @@ static const struct layout_profile PROF_3M = {
 	.cfg_pool_size = 0x060000U,
 };
 
+/*
+ * G7716V6 (2 KiB-page SPI-NAND): factory Stage-1 @0x0..0xda200 (S2 @0x20010),
+ * followed by two identical 384 KiB signed blobs at 0x140000 and 0x1a0000.
+ * The classic 3m Slot A (0x1c0000) collides with the second blob, so the only
+ * virgin window [0x200000, 0x280000) is used for Slot A/Slot B (256 KiB each).
+ * Stock Env stays at 0x280000 (128 KiB), cfg pool at 0x2a0000 (384 KiB).
+ */
+static const struct layout_profile PROF_3M_G7716V6 = {
+	.name = "3m-g7716v6",
+	.part_size = 0x300000U,
+	.slot_a = 0x200000U,
+	.guard1 = 0x240000U,
+	.slot_b = 0x240000U,
+	.guard2 = 0x280000U,
+	.env_scan_min = 0x280000U,
+	.cfg_pool_off = 0x2a0000U,
+	.cfg_pool_size = 0x060000U,
+};
+
 static const struct layout_profile PROF_3M_4K = {
 	.name = "3m-4k",
 	.part_size = 0x300000U,
@@ -1168,6 +1187,9 @@ static int audit_boot_image(const uint8_t *img, uint32_t img_size,
 
 	if (img_size == 0x300000U) {
 		a->prof = &PROF_3M;
+		if (strcmp(ZWRT_INST_BOARD, "g7716v6") == 0 ||
+		    strcmp(ZWRT_INST_BOARD, "g7716v6_probe") == 0)
+			a->prof = &PROF_3M_G7716V6;
 	} else if (img_size == 0x200000U) {
 		a->prof = &PROF_2M;
 	} else if (img_size == 0x100000U) {
