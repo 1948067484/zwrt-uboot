@@ -46,6 +46,8 @@
 #include "hx5_9salite.h"
 #elif defined(CONFIG_ZWRT_BOARD_D849N_CU)
 #include "d849n_cu.h"
+#elif defined(CONFIG_ZWRT_BOARD_D849N_CM)
+#include "d849n_cm.h"
 #elif defined(CONFIG_ZWRT_BOARD_SK_D840L)
 #include "sk_d840l.h"
 #elif defined(CONFIG_ZWRT_BOARD_SK_D840N)

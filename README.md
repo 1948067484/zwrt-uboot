@@ -385,7 +385,7 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
 
 ---
 
-## 七、支持机型矩阵与验证状态说明（共 32 款 PON ONU + 2 款通用探针 = 66 个构建目标）
+## 七、支持机型矩阵与验证状态说明（共 33 款 PON ONU + 2 款通用探针 = 68 个构建目标）
 
 - **✅ 已实机完整验证（可直接使用单文件安装器 `--flash`）**：
   - `ZTE ZXHN G100`（`zte_g100`：`ZX279132` + 512 MiB 4K 页 / 256K 块 `HYF4GQ4UAACBE` SPI-NAND + `3m-4k` + `HD3SS3212` SerDes Mux `MDIO0 RTL8221B@1` 2.5G + 4×1G + `16M kernel + 469M ubi`）：单文件安装器 `zwrt-uboot-install-g100` 自动写入双槽、22B `bootzpon` 分发钩子与全套 Env（`ub_a`/`ub_b`/`o`/`bootdelay=3`），断电冷启直进二段、WebUI 双槽自更新、2.5G/1G 网络与 Linux 7.3.10 引导全通过。
@@ -406,8 +406,8 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
     - `zte_sg651h`（SG651H：SPI-NAND + `MDIO1 YT8821@5` 高有效复位 + `ubi-part0/1`）、`zte_sg659hz`（SG659HZ：SPI-NAND + `MDIO1 YT8821@5` C22/C45 低有效复位 + `ubiconcat0..2`）
   - **中国移动 CMCC / CMDC `ZX279133` `2m` 系列（2 款，支持 Denali 并行 NAND / 双 Strap 自适应）**：
     - `zte_fxm6000`（CMCC FXM6000：Denali NAND + `ZX279201` + `MDIO1 YT8821@5`）、`zte_dcmg150`（CMDC DCMG150：Denali NAND + `ZX279201` + `MDIO1 YT8821@5`）
-  - **创维 Skyworth `ZX279133` `2m` 系列（5 款，SPI-NAND + 直连 `MDIO1 RTL8221B@5`）**：
-    - `zte_d849n_cu`（SK-D849N-CU）、`zte_sk_d840l`（SK-D840L）、`zte_sk_d840n`（SK-D840N）、`zte_sk_d841n`（SK-D841N）、`zte_sk_d847n`（SK-D847N）
+  - **创维 Skyworth `ZX279133` `2m` 系列（6 款，SPI-NAND + 直连 `MDIO1 RTL8221B@5`）**：
+    - `zte_d849n_cu`（SK-D849N-CU）、`zte_d849n_cm`（SK-D849N-CM）、`zte_sk_d840l`（SK-D840L）、`zte_sk_d840n`（SK-D840N）、`zte_sk_d841n`（SK-D841N）、`zte_sk_d847n`（SK-D847N）
   - **`ZX279132` `3m` 系列（4 款，SPI-NAND + 直连 XMAC1 `MDIO0 RTL8221B@1`）**：
     - `zte_g7615`（ZTE G7615 V1）、`zte_g7615a`（ZTE G7615A，`74HC595` 移位寄存器灯板）、`zte_cmdc_hx5_fm1pro`（CMDC HX5-FM1Pro 双 UBI）、`zte_zte_hx5_fm1pro`（ZTE HX5-FM1Pro 单 UBI）
   - **未知单板通用只读探针（2 款，100% 物理写锁死）**：`zte_zx279133_probe`、`zte_zx279132_probe`

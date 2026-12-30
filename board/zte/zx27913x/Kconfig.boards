@@ -68,6 +68,9 @@ config ZWRT_BOARD_HX5_9SALITE
 config ZWRT_BOARD_D849N_CU
 	bool "Skyworth SK-D849N CU (ZX279133, zx279133-skyworth-d849n-cu.dts)"
 
+config ZWRT_BOARD_D849N_CM
+	bool "Skyworth SK-D849N CM (ZX279133, zx279133-skyworth-d849n-cm.dts)"
+
 config ZWRT_BOARD_SK_D840L
 	bool "Skyworth SK-D840L (ZX279133, zx279133-skyworth-sk-d840l.dts)"
 

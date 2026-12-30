@@ -1203,6 +1203,7 @@ dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-cmcc-fxm6000-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-cmdc-dcmg150-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-cmdc-hx5-9salite-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-skyworth-d849n-cu-uboot.dtb
+dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-skyworth-d849n-cm-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-skyworth-sk-d840l-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-skyworth-sk-d840n-uboot.dtb
 dtb-$(CONFIG_TARGET_ZTE_ZX27913X) += zx279133-skyworth-sk-d841n-uboot.dtb

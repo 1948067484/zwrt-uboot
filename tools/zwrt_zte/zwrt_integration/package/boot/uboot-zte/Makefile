@@ -359,6 +359,22 @@ define U-Boot/zte_d849n_cu_probe
   UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-d849n_cu-probe
   BUILD_DEVICES:=skyworth_sk-d849n-cu
 endef
+define U-Boot/zte_d849n_cm
+  NAME:=Skyworth SK-D849N CM (ZX279133)
+  UBOOT_CONFIG:=zte_d849n_cm
+  UBOOT_SHORT_SLUG:=d849n_cm
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-d849n_cm
+  BUILD_DEVICES:=skyworth_sk-d849n-cm
+endef
+define U-Boot/zte_d849n_cm_probe
+  NAME:=Skyworth SK-D849N CM (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_d849n_cm_probe
+  UBOOT_SHORT_SLUG:=d849n_cm-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-d849n_cm-probe
+  BUILD_DEVICES:=skyworth_sk-d849n-cm
+endef
 define U-Boot/zte_sk_d840l
   NAME:=Skyworth SK-D840L (ZX279133)
   UBOOT_CONFIG:=zte_sk_d840l
@@ -595,6 +611,8 @@ UBOOT_TARGETS := \
 	zte_hx5_9salite_probe \
 	zte_d849n_cu \
 	zte_d849n_cu_probe \
+	zte_d849n_cm \
+	zte_d849n_cm_probe \
 	zte_sk_d840l \
 	zte_sk_d840l_probe \
 	zte_sk_d840n \
