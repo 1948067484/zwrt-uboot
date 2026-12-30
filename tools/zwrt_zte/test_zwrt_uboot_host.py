@@ -424,6 +424,23 @@ def run_tests(uimg_paths: list):
     assert spifc_rule in kcfg_txt and spifc_rule in gen_txt, "Kconfig/generator SPIFC default mismatch"
     print(f"  [PASS] NAND Kconfig gating matrix ({len(defconfigs)} defconfigs: SPIFC=n only fxm6000/dcmg150 prod, DENALI=n only sr1010)")
 
+    # 8. MDIO0 pinmux isolation guard for internal-GEPHY-only ZX279133 boards (BUS=0xff)
+    board_c = open(os.path.join(repo_root, "board/zte/zx27913x/zx27913x_board.c"), encoding="utf-8").read()
+    assert "#elif BOARD_EXT_PHY_MDIO_BUS == 0U\n\tzx_pinctrl_mux_mdio0();" in board_c, (
+        "zx_board_apply_pinctrl_and_phy_release must gate zx_pinctrl_mux_mdio0() on BUS == 0U"
+    )
+    assert "(void)zx_pinctrl_set_pin_mux(35U, 3U, false);" in board_c and \
+           "(void)zx_pinctrl_set_pin_mux(36U, 1U, false);" in board_c, (
+        "Missing ZX279133 internal-GEPHY-only MDIO0 pad isolation (pin35=3, pin36=1)"
+    )
+    prof_dir = os.path.join(repo_root, "board/zte/zx27913x/profiles")
+    bus_ff = sorted(
+        f for f in os.listdir(prof_dir)
+        if f.endswith(".h") and "BOARD_EXT_PHY_MDIO_BUS    0xffU" in open(os.path.join(prof_dir, f), encoding="utf-8").read()
+    )
+    assert bus_ff == ["g7611v2.h", "sk_d849l.h"], f"Unexpected BUS=0xff profiles: {bus_ff}"
+    print(f"  [PASS] MDIO0 pad isolation guard ({len(bus_ff)} internal-GEPHY-only ZX279133 profiles)")
+
     print("ALL ZWRT U-BOOT HOST REGRESSION TESTS PASSED!")
 
 
