@@ -474,6 +474,16 @@ def run_tests(uimg_paths: list):
     assert bus_ff == ["g7611v2.h", "sk_d849l.h"], f"Unexpected BUS=0xff profiles: {bus_ff}"
     print(f"  [PASS] MDIO0 pad isolation guard ({len(bus_ff)} internal-GEPHY-only ZX279133 profiles)")
 
+    # 9. Dual-slot single-damage self-heal guard (Issue #24)
+    nand_c = open(os.path.join(repo_root, "board/zte/zx27913x/zx27913x_spifc_nand.c"), encoding="utf-8").read()
+    assert "state[sib] != SLOT_VALID" in nand_c and "refusing to overwrite sole healthy slot" in nand_c, (
+        "zx_verify_live_mtd1_slots_safe must require healthy sibling SLOT_VALID and protect sole healthy slot"
+    )
+    assert "if (damaged_mask == BIT(0) && UBOOT_SLOT_A_OFF != UBOOT_SLOT_B_OFF)" in nand_c, (
+        "zwrt_update_uboot_slots must heal damaged Slot A before touching healthy Slot B on slot=both"
+    )
+    print("  [PASS] Dual-slot self-heal invariant guard (Issue #24)")
+
     print("ALL ZWRT U-BOOT HOST REGRESSION TESTS PASSED!")
 
 

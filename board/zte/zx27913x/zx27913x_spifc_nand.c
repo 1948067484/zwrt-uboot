@@ -3300,10 +3300,13 @@ int zx_ubi_find_volume_by_name(const char *part_name, const char *vol_name,
 }
 
 /* --- Dual-Slot U-Boot Updater & Persistent LAN IP --- */
-static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf)
+static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf, u8 slot_mask, u8 *damaged_mask_out)
 {
+	if (damaged_mask_out)
+		*damaged_mask_out = 0;
 #if BOARD_NAND_PAGE_SIZE != 2048U && !(BOARD_NAND_PAGE_SIZE == 4096U && BOARD_MTD1_SIZE == 0x00300000U)
 	(void)pg_buf;
+	(void)slot_mask;
 	printf("zwrt_slot: 4K-page mtd1 write unverified (RAM-only)\n");
 	return false;
 #else
@@ -3441,34 +3444,73 @@ static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf)
 		}
 	}
 #endif
-	for (i = 0; i < 2; i++) {
-		u32 s_pg = slot_offs[i] / SPINAND_PAGE_SIZE;
-		u32 s_blk = slot_offs[i] / SPINAND_BLK_SIZE, b;
-		if (i == 1 && slot_offs[1] == slot_offs[0])
-			continue;
-		for (b = 0; b < UBOOT_SLOT_BLKS; b++) {
-			if (zx_spifc_block_is_bad(s_blk + b)) {
-				printf("zwrt_slot: slot %u has bad blk\n", i);
-				return false;
-			}
-		}
-		if (zx_spifc_read_page_raw(s_pg, pg_buf, 0, SPINAND_PAGE_SIZE, &ecc) || ecc == 2) {
-			printf("zwrt_slot: slot %u hdr read err (ecc=%u)\n", i, ecc);
-			return false;
-		}
-		if (!page_is_all_ff(pg_buf)) {
-			if (!zx_page_is_valid_uimg(pg_buf)) {
-				printf("zwrt_slot: slot %u bad uimg hdr\n", i);
-				return false;
-			}
-		} else {
-			for (p = 1; p < UBOOT_SLOT_PAGES; p++) {
-				if (zx_spifc_read_page_raw(s_pg + p, pg_buf, 0, SPINAND_PAGE_SIZE, &ecc) ||
-				    ecc == 2 || !page_is_all_ff(pg_buf)) {
-					printf("zwrt_slot: slot %u virgin pg %u not FF\n", i, p);
+	{
+		enum { SLOT_VIRGIN = 0, SLOT_VALID = 1, SLOT_DAMAGED = 2 };
+		const bool is_dual = (slot_offs[1] != slot_offs[0]);
+		u8 state[2] = { SLOT_VIRGIN, SLOT_VIRGIN };
+		u8 dmg_mask = 0;
+
+		for (i = 0; i < 2; i++) {
+			u32 s_pg = slot_offs[i] / SPINAND_PAGE_SIZE;
+			u32 s_blk = slot_offs[i] / SPINAND_BLK_SIZE, b;
+			if (i == 1 && !is_dual)
+				continue;
+			for (b = 0; b < UBOOT_SLOT_BLKS; b++) {
+				if (zx_spifc_block_is_bad(s_blk + b)) {
+					printf("zwrt_slot: slot %u has bad blk\n", i);
 					return false;
 				}
 			}
+			if (zx_spifc_read_page_raw(s_pg, pg_buf, 0, SPINAND_PAGE_SIZE, &ecc) || ecc == 2) {
+				printf("zwrt_slot: slot %u hdr read err (ecc=%u)\n", i, ecc);
+				state[i] = SLOT_DAMAGED;
+				dmg_mask |= BIT(i);
+				continue;
+			}
+			if (!page_is_all_ff(pg_buf)) {
+				if (!zx_page_is_valid_uimg(pg_buf)) {
+					printf("zwrt_slot: slot %u bad uimg hdr\n", i);
+					state[i] = SLOT_DAMAGED;
+					dmg_mask |= BIT(i);
+				} else {
+					state[i] = SLOT_VALID;
+				}
+			} else {
+				state[i] = SLOT_VIRGIN;
+				for (p = 1; p < UBOOT_SLOT_PAGES; p++) {
+					if (zx_spifc_read_page_raw(s_pg + p, pg_buf, 0, SPINAND_PAGE_SIZE, &ecc) ||
+					    ecc == 2 || !page_is_all_ff(pg_buf)) {
+						printf("zwrt_slot: slot %u virgin pg %u not FF\n", i, p);
+						state[i] = SLOT_DAMAGED;
+						dmg_mask |= BIT(i);
+						break;
+					}
+				}
+			}
+		}
+
+		/*
+		 * Self-heal invariant: allow overwriting a single damaged slot ONLY on
+		 * dual-slot layouts when the sibling slot holds a verified ZWRT uImage
+		 * (proving ZWRT dual-slot deployment; virgin sibling still fails closed
+		 * to protect OEM blobs) AND the requested slot_mask heals the damaged
+		 * slot rather than overwriting the sole healthy copy alone.
+		 */
+		if (dmg_mask) {
+			u32 d = (dmg_mask == BIT(0)) ? 0U : 1U;
+			u32 sib = d ^ 1U;
+
+			if (!is_dual || dmg_mask == 0x03U || state[sib] != SLOT_VALID)
+				return false;
+			if (!(slot_mask & BIT(d))) {
+				printf("zwrt_slot: refusing to overwrite sole healthy slot %u while slot %u is damaged\n",
+				       sib, d);
+				return false;
+			}
+			printf("zwrt_slot: self-healing damaged slot %u (healthy sibling slot %u verified)\n",
+			       d, sib);
+			if (damaged_mask_out)
+				*damaged_mask_out = dmg_mask;
 		}
 	}
 	return true;
@@ -3480,16 +3522,24 @@ int zwrt_update_uboot_slots(const u8 *uimg, u32 len, u8 slot_mask)
 	u8 pg_src[SPINAND_PAGE_SIZE] __attribute__((aligned(8)));
 	u8 readback[SPINAND_PAGE_SIZE] __attribute__((aligned(8)));
 	u32 magic, hcrc, dsize, pay_len, load, ep, dcrc, calc_hcrc, calc_dcrc, first_insn;
-	u8 hdr_copy[64];
-	const u32 slot_offs[2] = { UBOOT_SLOT_B_OFF, UBOOT_SLOT_A_OFF }; /* Canary Slot B first! */
-	const u8  slot_bits[2] = { BIT(1), BIT(0) };
+	u8 hdr_copy[64], damaged_mask = 0;
+	u32 slot_offs[2] = { UBOOT_SLOT_B_OFF, UBOOT_SLOT_A_OFF }; /* Canary Slot B first! */
+	u8  slot_bits[2] = { BIT(1), BIT(0) };
 	int s;
 
 	if (!uimg || len < 64 || len > UBOOT_SLOT_SIZE || !(slot_mask & 3))
 		return -EINVAL;
-	if (!zx_verify_live_mtd1_slots_safe(readback)) {
+	if (!zx_verify_live_mtd1_slots_safe(readback, slot_mask, &damaged_mask)) {
 		printf("zwrt_nand: REFUSED mtd1 slot write (unverified Stage-2/guard layout)\n");
 		return -EROFS;
+	}
+	/* If Slot A is damaged and Slot B is the sole healthy copy, heal Slot A
+	 * first (with readback verification) before touching Slot B on slot=both. */
+	if (damaged_mask == BIT(0) && UBOOT_SLOT_A_OFF != UBOOT_SLOT_B_OFF) {
+		slot_offs[0] = UBOOT_SLOT_A_OFF;
+		slot_offs[1] = UBOOT_SLOT_B_OFF;
+		slot_bits[0] = BIT(0);
+		slot_bits[1] = BIT(1);
 	}
 
 	magic = be32_to_cpup((const __be32 *)(uimg + 0));
