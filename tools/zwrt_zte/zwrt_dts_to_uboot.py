@@ -56,6 +56,7 @@ BOARD_ORDER = [
     "f7615mv3",
     "f7615mv30",
     "f7615uv3b",
+    "f7615tv3_4m",
     # Star-net 2m ZX279133 boards
     "sg350h",
     "sg651h",

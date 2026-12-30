@@ -385,11 +385,12 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
 
 ---
 
-## 七、支持机型矩阵与验证状态说明（共 33 款 PON ONU + 2 款通用探针 = 68 个构建目标）
+## 七、支持机型矩阵与验证状态说明（共 34 款 PON ONU + 2 款通用探针 = 70 个构建目标）
 
 - **✅ 已实机完整验证（可直接使用单文件安装器 `--flash`）**：
   - `ZTE ZXHN G100`（`zte_g100`：`ZX279132` + 512 MiB 4K 页 / 256K 块 `HYF4GQ4UAACBE` SPI-NAND + `3m-4k` + `HD3SS3212` SerDes Mux `MDIO0 RTL8221B@1` 2.5G + 4×1G + `16M kernel + 469M ubi`）：单文件安装器 `zwrt-uboot-install-g100` 自动写入双槽、22B `bootzpon` 分发钩子与全套 Env（`ub_a`/`ub_b`/`o`/`bootdelay=3`），断电冷启直进二段、WebUI 双槽自更新、2.5G/1G 网络与 Linux 7.3.10 引导全通过。
   - `ZTE ZXHN G301`（`zte_g301`：`ZX279132` + 1 GiB DDR `patch=bef80000` + 256 MiB 2K 页 SPI-NAND + `3m` + `MDIO0 RTL8226@1` 2.5G `lan1` + 3×1G `lan2..4` + 13 路 GPIO LED + `Reset(IO26)` + `12M kernel + 104M rootfs + 115M rootfs_data`）：社区作者真机刷写冷启、Linux 7.3.10 引导、XG-PON O5、Wi-Fi、LED 与重复 `sysupgrade` 持久化验证通过（#15；合入时已同步 `fxfall/ZWRT` 规范 DTS `770b9f0ccf` 清理原 PR 的 G100 残留配置并重新生成）。
+  - `ZTE ZXHN F7615TV3 (4M layout)`（`zte_f7615tv3_4m`：`ZX279133` + 256 MiB 2K 页 SPI-NAND + `3m` + 4 MiB 校准分区布局（`parameter tags` 4M @`0x500000`、`wlan` 4M @`0x900000`、`usercfg` 8M @`0xd00000`、`dbus` 2M @`0x1500000`）+ 直连 `MDIO0 RTL8221B@1` 2.5G `lan1` + 3×1G `lan2..4` + 5 路 GPIO LED + `Reset(IO0)`）：社区作者真机冷启链式引导、Failsafe WebUI/DHCP/Telnet、双槽回退与更新、`zwrtip`、重复 `sysupgrade` 及完整卸载验证通过（#23/#24）。
   - `ZTE ZXHN G7615AV5`（`zte_g7615av5`：`ZX279133` + SPI-NAND + `3m` + `ZX279201` + `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、按键/远程打断、`zwrtip`、2.5G/1G 全网口 HTTP/DHCP/Telnet 与正常链式引导 Linux 全通过。
   - `ZTE ZXHN F7005MV3`（`zte_f7005mv3`：`ZX279133` + SPI-NAND + `3m` + 直连 `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、WebUI Failsafe 恢复、网络与正常引导 Linux 全通过。
   - `Star SG350H`（`zte_sg350h`：`ZX279133` + 256 MiB Kioxia Denali 并行 NAND + `2m-512k` + `MDIO1 GPY211C@7` 2.5G + 3×1G + `mtd-concat`）：单文件安装器刷写、`Reset` 键 / TTL 串口打断、2.5G LAN1 与千兆 LAN2~4 全通、`zwrtip`/WebUI 双槽更新持久化、PSCI Stage-2 捕获与正常引导 Linux 全通过。

@@ -32,6 +32,8 @@
 #include "f7615mv30.h"
 #elif defined(CONFIG_ZWRT_BOARD_F7615UV3B)
 #include "f7615uv3b.h"
+#elif defined(CONFIG_ZWRT_BOARD_F7615TV3_4M)
+#include "f7615tv3_4m.h"
 #elif defined(CONFIG_ZWRT_BOARD_SG350H)
 #include "sg350h.h"
 #elif defined(CONFIG_ZWRT_BOARD_SG651H)

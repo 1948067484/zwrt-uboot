@@ -247,6 +247,22 @@ define U-Boot/zte_f7615uv3b_probe
   UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615uv3b-probe
   BUILD_DEVICES:=zte_f7615uv3b
 endef
+define U-Boot/zte_f7615tv3_4m
+  NAME:=ZTE ZXHN F7615TV3 (4M layout) (ZX279133)
+  UBOOT_CONFIG:=zte_f7615tv3_4m
+  UBOOT_SHORT_SLUG:=f7615tv3_4m
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615tv3_4m
+  BUILD_DEVICES:=zte_f7615tv3-4m
+endef
+define U-Boot/zte_f7615tv3_4m_probe
+  NAME:=ZTE ZXHN F7615TV3 (4M layout) (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_f7615tv3_4m_probe
+  UBOOT_SHORT_SLUG:=f7615tv3_4m-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615tv3_4m-probe
+  BUILD_DEVICES:=zte_f7615tv3-4m
+endef
 define U-Boot/zte_sg350h
   NAME:=STAR SG350H (ZX279133)
   UBOOT_CONFIG:=zte_sg350h
@@ -597,6 +613,8 @@ UBOOT_TARGETS := \
 	zte_f7615mv30_probe \
 	zte_f7615uv3b \
 	zte_f7615uv3b_probe \
+	zte_f7615tv3_4m \
+	zte_f7615tv3_4m_probe \
 	zte_sg350h \
 	zte_sg350h_probe \
 	zte_sg651h \
