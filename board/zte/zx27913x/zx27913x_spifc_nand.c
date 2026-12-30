@@ -3532,12 +3532,10 @@ static bool zx_verify_live_mtd1_slots_safe(u8 *pg_buf, u8 slot_mask, u8 *damaged
 			if (!is_dual || dmg_mask == 0x03U || state[sib] != SLOT_VALID)
 				return false;
 			if (!(slot_mask & BIT(d))) {
-				printf("zwrt_slot: refusing to overwrite sole healthy slot %u while slot %u is damaged\n",
-				       sib, d);
+				printf("zwrt_slot: slot %u sole healthy (slot %u bad)\n", sib, d);
 				return false;
 			}
-			printf("zwrt_slot: self-healing damaged slot %u (healthy sibling slot %u verified)\n",
-			       d, sib);
+			printf("zwrt_slot: heal slot %u (sib %u ok)\n", d, sib);
 			if (damaged_mask_out)
 				*damaged_mask_out = dmg_mask;
 		}

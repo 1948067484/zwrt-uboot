@@ -1130,7 +1130,7 @@ static void fdt_enable_stock_spifc(void *fdt)
  * Unused/erased PEBs carry an EC header without a VID header, so only EC
  * fields are checked.
  */
-static bool zwrt_flash_read_ec(u32 off, u32 *seq)
+static noinline bool zwrt_flash_read_ec(u32 off, u32 *seq)
 {
 	u8 ec[32];
 	u8 ecc = 0;
@@ -1159,7 +1159,7 @@ static bool zwrt_flash_read_ec(u32 off, u32 *seq)
  * good PEB has a valid UBI EC header whose image_seq differs from the
  * preceding good PEB (rejecting mid-image offsets).
  */
-static bool zwrt_flash_offset_is_ubi_start(u32 off, u32 size)
+static noinline bool zwrt_flash_offset_is_ubi_start(u32 off, u32 size)
 {
 	u32 seq, prev_seq, cur = off, tries;
 
@@ -1302,7 +1302,7 @@ static void sync_fdt_partitions(void *fdt)
 	 */
 	if (!zwpt_table_matches_flash_ubi(&tbl) &&
 	    fdt_partitions_match_flash_ubi(fdt, parts_node)) {
-		printf("zwrtboot: stale custom layout '%s' mismatches flash UBI; keeping FIT DTB partitions\n",
+		printf("zwrtboot: stale zwpt '%s'; keeping FIT DTB\n",
 		       zwpt_active_layout_name());
 		fdt_pack(fdt);
 		return;
@@ -2018,7 +2018,7 @@ static int zx_poll_uart_abort(void)
 	return ZX_ABORT_NONE;
 }
 
-static bool zx_net_abort_try_bringup(struct udevice **dev_out, u8 our_mac[6], u32 *our_ip_be_out)
+static noinline bool zx_net_abort_try_bringup(struct udevice **dev_out, u8 our_mac[6], u32 *our_ip_be_out)
 {
 	struct udevice *dev = *dev_out;
 	const char *ip_str;
