@@ -1125,6 +1125,108 @@ static void fdt_enable_stock_spifc(void *fdt)
 	}
 }
 
+/*
+ * Read the UBI EC header of erase block @off and return its image_seq.
+ * Unused/erased PEBs carry an EC header without a VID header, so only EC
+ * fields are checked.
+ */
+static bool zwrt_flash_read_ec(u32 off, u32 *seq)
+{
+	u8 ec[32];
+	u8 ecc = 0;
+	u32 vid_off, data_off;
+
+	if ((off % SPINAND_BLK_SIZE) ||
+	    zx_spifc_block_is_bad(off / SPINAND_BLK_SIZE))
+		return false;
+	if (zx_spifc_read_page_raw(off / SPINAND_PAGE_SIZE, ec, 0, sizeof(ec), &ecc) ||
+	    ecc == 2 || memcmp(ec, "UBI#", 4) || ec[4] != 1)
+		return false;
+	vid_off = ((u32)ec[16] << 24) | ((u32)ec[17] << 16) |
+		  ((u32)ec[18] << 8) | (u32)ec[19];
+	data_off = ((u32)ec[20] << 24) | ((u32)ec[21] << 16) |
+		   ((u32)ec[22] << 8) | (u32)ec[23];
+	if ((vid_off % SPINAND_PAGE_SIZE) || (data_off % SPINAND_PAGE_SIZE) ||
+	    vid_off >= data_off || data_off > SPINAND_BLK_SIZE)
+		return false;
+	*seq = ((u32)ec[24] << 24) | ((u32)ec[25] << 16) |
+	       ((u32)ec[26] << 8) | (u32)ec[27];
+	return true;
+}
+
+/*
+ * True only when [off, off + size) begins a UBI image on flash: its first
+ * good PEB has a valid UBI EC header whose image_seq differs from the
+ * preceding good PEB (rejecting mid-image offsets).
+ */
+static bool zwrt_flash_offset_is_ubi_start(u32 off, u32 size)
+{
+	u32 seq, prev_seq, cur = off, tries;
+
+	if ((off % SPINAND_BLK_SIZE) || size < SPINAND_BLK_SIZE)
+		return false;
+	for (tries = 0; tries < 4U && cur + SPINAND_BLK_SIZE <= off + size;
+	     tries++, cur += SPINAND_BLK_SIZE) {
+		if (!zx_spifc_block_is_bad(cur / SPINAND_BLK_SIZE))
+			break;
+	}
+	if (cur + SPINAND_BLK_SIZE > off + size || !zwrt_flash_read_ec(cur, &seq))
+		return false;
+	for (tries = 1U; tries <= 4U && off >= tries * SPINAND_BLK_SIZE; tries++) {
+		u32 prev = off - tries * SPINAND_BLK_SIZE;
+
+		if (zx_spifc_block_is_bad(prev / SPINAND_BLK_SIZE))
+			continue;
+		if (zwrt_flash_read_ec(prev, &prev_seq) && prev_seq == seq)
+			return false;
+		break;
+	}
+	return true;
+}
+
+static bool zwpt_table_matches_flash_ubi(const struct zwpt_table *tbl)
+{
+	u32 i, ubi_parts = 0;
+
+	for (i = 0; i < tbl->count; i++) {
+		const char *lbl = tbl->parts[i].name;
+
+		if (strcmp(lbl, "rootfs") && strcmp(lbl, "ubi"))
+			continue;
+		if (!zx_spifc_range_is_writable(tbl->parts[i].offset, tbl->parts[i].size))
+			continue;
+		ubi_parts++;
+		if (!zwrt_flash_offset_is_ubi_start(tbl->parts[i].offset, tbl->parts[i].size))
+			return false;
+	}
+	return ubi_parts > 0;
+}
+
+static bool fdt_partitions_match_flash_ubi(void *fdt, int parts_node)
+{
+	int sub, ubi_parts = 0;
+
+	fdt_for_each_subnode(sub, fdt, parts_node) {
+		const char *lbl = fdt_getprop(fdt, sub, "label", NULL);
+		int rlen = 0;
+		const fdt32_t *reg = fdt_getprop(fdt, sub, "reg", &rlen);
+		u32 p_off, p_sz;
+
+		if (!lbl || !reg || rlen != 8)
+			continue;
+		if (strcmp(lbl, "rootfs") && strcmp(lbl, "ubi"))
+			continue;
+		p_off = be32_to_cpu(reg[0]);
+		p_sz  = be32_to_cpu(reg[1]);
+		if (!zx_spifc_range_is_writable(p_off, p_sz))
+			continue;
+		ubi_parts++;
+		if (!zwrt_flash_offset_is_ubi_start(p_off, p_sz))
+			return false;
+	}
+	return ubi_parts > 0;
+}
+
 static void sync_fdt_partitions(void *fdt)
 {
 	struct zwpt_table tbl;
@@ -1187,6 +1289,21 @@ static void sync_fdt_partitions(void *fdt)
 		needs_sync = true;
 
 	if (!needs_sync) {
+		fdt_pack(fdt);
+		return;
+	}
+
+	/*
+	 * Stale custom G76P/ZWPT guard: only when the saved custom table's
+	 * rootfs/ubi offset(s) do NOT start a UBI image on flash while the
+	 * FIT DTB's own rootfs/ubi offset(s) DO, keep the FIT DTB untouched
+	 * so Linux does not attach UBI mid-image and panic. Valid custom
+	 * layouts (matching flash or fresh/empty flash) remain honored.
+	 */
+	if (!zwpt_table_matches_flash_ubi(&tbl) &&
+	    fdt_partitions_match_flash_ubi(fdt, parts_node)) {
+		printf("zwrtboot: stale custom layout '%s' mismatches flash UBI; keeping FIT DTB partitions\n",
+		       zwpt_active_layout_name());
 		fdt_pack(fdt);
 		return;
 	}
