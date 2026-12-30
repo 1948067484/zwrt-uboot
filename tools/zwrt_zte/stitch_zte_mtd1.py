@@ -63,6 +63,20 @@ MTD1_PROFILE_2M_512K = {
     "cfg_pool_size": 0x020000,
 }
 
+# 2 MiB + 512 KiB Env boards whose factory Stage-2 ends before 0x100000
+# (e.g. CMCC FXM6000 V6F4.AA1.03: Stage-2 ends at ~0xF2A00): keep classic 2m
+# slots at 0x100000/0x140000 with 512 KiB Env @0x180000 and no cfg pool.
+MTD1_PROFILE_2M_512K_EARLY = {
+    "name": "2m-512k-early",
+    "slot_a": 0x100000,
+    "guard1": 0x140000,
+    "slot_b": 0x140000,
+    "guard2": 0x180000,
+    "env_scan_min": 0x160000,
+    "cfg_pool_off": 0,
+    "cfg_pool_size": 0,
+}
+
 # 2 MiB + 512 KiB Env boards whose factory Stage-2 runs past 0x0e0000 (e.g.
 # CMDC HX5-9saLite ends at 0x126660): only the 256 KiB tail window is free, so
 # both slots alias 0x140000 and there is no G76P/ZWPT cfg pool.
@@ -127,8 +141,17 @@ def find_unique_zwrt_ip(buf: bytes, start: int, end: int) -> int:
 def _is_valid_slot_uimg(chunk: bytes) -> bool:
     if len(chunk) < SLOT_SIZE:
         return False
-    mg, _, _, dsz, ld, ep, _ = struct.unpack(">7I", chunk[:28])
-    return mg == 0x27051956 and ld == 0x81000000 and ep == 0x81000000 and 0 < dsz <= SLOT_SIZE - 64
+    mg, hcrc, _, dsz, ld, ep, _ = struct.unpack(">7I", chunk[:28])
+    if not (mg == 0x27051956 and ld == 0x81000000 and ep == 0x81000000 and 0 < dsz <= SLOT_SIZE - 64):
+        return False
+    hdr = bytearray(chunk[:64])
+    hdr[4:8] = b"\x00\x00\x00\x00"
+    return (zlib.crc32(hdr) & 0xffffffff) == hcrc
+
+
+def _slot_window_blank_or_uimg(buf: bytes, off: int) -> bool:
+    chunk = buf[off:off + SLOT_SIZE]
+    return all(b == 0xff for b in chunk) or _is_valid_slot_uimg(chunk)
 
 
 def resolve_mtd1_profile(mtd1_len: int, force_size: str = None) -> dict:
@@ -175,7 +198,21 @@ def inspect_factory_mtd1(mtd1: bytes, force_size: str = None) -> dict:
             break
 
     if prof["name"] == "2m" and env_sz == 0x80000 and env_off == 0x180000:
-        prof = MTD1_PROFILE_2M_512K
+        e0_ff = all(b == 0xff for b in mtd1[0x0e0000:0x0e0800])
+        f0_ff = all(b == 0xff for b in mtd1[0x0f0000:0x0f0800])
+        e0_uimg = _is_valid_slot_uimg(mtd1[0x0e0000:0x0e0000 + SLOT_SIZE])
+        f0_uimg = _is_valid_slot_uimg(mtd1[0x0f0000:0x0f0000 + SLOT_SIZE])
+        s10_uimg = _is_valid_slot_uimg(mtd1[0x100000:0x100000 + SLOT_SIZE])
+        s14_uimg = _is_valid_slot_uimg(mtd1[0x140000:0x140000 + SLOT_SIZE])
+        ub_ra = dict(env_kv).get("ub_ra", "")
+        env_early = " 100000 " in f" {ub_ra} "
+        if (not e0_ff and not e0_uimg and not f0_ff and not f0_uimg and
+                ((_slot_window_blank_or_uimg(mtd1, 0x100000) and
+                  _slot_window_blank_or_uimg(mtd1, 0x140000)) or
+                 s10_uimg or (env_early and s14_uimg))):
+            prof = MTD1_PROFILE_2M_512K_EARLY
+        else:
+            prof = MTD1_PROFILE_2M_512K
 
     slot_a = prof["slot_a"]
     slot_b = prof["slot_b"]
@@ -207,7 +244,8 @@ def inspect_factory_mtd1(mtd1: bytes, force_size: str = None) -> dict:
         raise ValueError("Could not locate Stage-2 '133s'/'132s' header @ 0x20010 or 0x40010!")
 
     # 2m+512K with factory Stage-2 beyond 2m-512k Slot A -> tail-slot profile
-    if prof["name"] == "2m-512k" and env_sz == 0x80000 and env_off == 0x180000:
+    env_early_ub_ra = " 100000 " in f" {dict(env_kv).get('ub_ra', '')} "
+    if prof["name"] == "2m-512k" and env_sz == 0x80000 and env_off == 0x180000 and not env_early_ub_ra:
         tail_a = MTD1_PROFILE_2M_TAIL["slot_a"]
         # Classic 2m-512k slots already populated stay 2m-512k even when a short
         # payload leaves the tail window all-FF.
@@ -375,7 +413,7 @@ def stitch_mtd1(stock_mtd1: bytes, uimg: bytes, ip_str: str, force_size: str = N
     tail_off = env_off + env_sz
 
     slot_blob = patch_uimage_ip(uimg, ip_str)
-    effective_bootm_go = use_bootm_go or (prof["name"] in ("2m-512k", "2m-tail") and not meta["has_go_cmd"])
+    effective_bootm_go = use_bootm_go or (prof["name"] in ("2m-512k", "2m-512k-early", "2m-tail") and not meta["has_go_cmd"])
     chain_vars = make_chainload_vars(prof, use_bootm_go=effective_bootm_go)
     new_env   = build_env_blob(meta["env_kv"], env_sz, chain_vars=chain_vars)
 

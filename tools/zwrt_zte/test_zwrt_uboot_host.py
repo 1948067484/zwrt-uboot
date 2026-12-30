@@ -320,9 +320,11 @@ def run_tests(uimg_paths: list):
             assert r_ovf.returncode != 0, "installer failed to reject u32-overflow uImage dsize in tail slot"
             print("  [PASS] C installer HX5-9saLite tail-slot E2E tests (check/flash/uninstall/rollback/guard)")
 
-            # 5d. C installer PROBE-RO notice & action-gating E2E
+    # 5d. C installer PROBE-RO notice & action-gating E2E (synthetic uimg; runs on every board build)
+    if os.path.isfile(builder):
+        with tempfile.TemporaryDirectory(prefix="zwrt_inst_misc_") as td:
             f_probe_uimg = os.path.join(td, "g7615-zx279132-probe-ro.uimg")
-            open(f_probe_uimg, "wb").write(dummy)
+            open(f_probe_uimg, "wb").write(uimg)
             inst_probe = os.path.join(td, "inst-g7615-probe")
             subprocess.run([builder, "--host", "--board", "g7615_probe", "--soc", "zx279132",
                             f_probe_uimg, inst_probe], check=True, stdout=subprocess.DEVNULL)
@@ -344,9 +346,11 @@ def run_tests(uimg_paths: list):
             print("  [PASS] C installer PROBE-RO banner & action-gating E2E tests")
 
             # 5e. C installer SR1010 1 MiB mtd0 (1m-sr1010) E2E tests
+            f_sr_uimg = os.path.join(td, "sr1010-zx279133.uimg")
+            open(f_sr_uimg, "wb").write(uimg)
             inst_sr = os.path.join(td, "inst-sr1010")
             subprocess.run([builder, "--host", "--board", "sr1010", "--soc", "zx279133",
-                            "--compat", "zte,sr1010", f_uimg, inst_sr],
+                            "--compat", "zte,sr1010", f_sr_uimg, inst_sr],
                            check=True, stdout=subprocess.DEVNULL)
             stock1_sr = bytearray(b"\xff" * 0x100000)
             stock1_sr[0x00:0x04] = bytes.fromhex("fe0100ea")
@@ -369,7 +373,7 @@ def run_tests(uimg_paths: list):
                            check=True, stdout=subprocess.DEVNULL)
             sr_d1 = open(f_sr_out1, "rb").read()
             assert sr_d1[:0x40000] == bytes(stock1_sr[:0x40000])
-            assert sr_d1[0x40000:0x40000 + len(dummy)] == dummy
+            assert sr_d1[0x40000:0x40000 + len(uimg)] == uimg
             assert all(b == 0xff for b in sr_d1[0xa0000:])
             sr_kvs = dict(item.decode().split("=", 1) for item in sr_d1[0x80004:0xa0000].split(b"\x00") if item and b"=" in item)
             assert sr_kvs["bootcmd"] == sr_bc + " run ub_boot; setenv bootargs ${bootargs} ;"
@@ -384,6 +388,112 @@ def run_tests(uimg_paths: list):
             sr_ukvs = dict(item.decode().split("=", 1) for item in sr_du[0x80004:0xa0000].split(b"\x00") if item and b"=" in item)
             assert sr_ukvs["bootcmd"] == sr_bc and "ub_boot" not in sr_ukvs
             print("  [PASS] C installer SR1010 1 MiB (1m-sr1010) E2E tests (check/flash/idempotent/uninstall)")
+
+            # 5f. C installer G7716V6 3m-g7716v6 E2E (preserves OEM signed blobs @0x140000..0x200000)
+            f_g7_uimg = os.path.join(td, "g7716v6-zx279133.uimg")
+            open(f_g7_uimg, "wb").write(uimg)
+            inst_g7 = os.path.join(td, "inst-g7716v6")
+            subprocess.run([builder, "--host", "--board", "g7716v6", "--soc", "zx279133",
+                            "--compat", "zte,g7716v6", f_g7_uimg, inst_g7],
+                           check=True, stdout=subprocess.DEVNULL)
+            stock3_g7 = bytearray(make_stock_mtd1(0x300000, b"133s", with_k1024=True, with_bootzpon=False))
+            stock3_g7[0x140000:0x1a0000] = b"\xa5" * 0x60000
+            stock3_g7[0x1a0000:0x200000] = b"\x5a" * 0x60000
+            f_g7_in = os.path.join(td, "g7716v6_mtd0.bin")
+            f_g7_out = os.path.join(td, "g7716v6_out.bin")
+            f_g7_un = os.path.join(td, "g7716v6_un.bin")
+            open(f_g7_in, "wb").write(stock3_g7)
+            r_g7_chk = subprocess.run([inst_g7, "--sim-file", f_g7_in, "--check"],
+                                      check=True, capture_output=True, text=True)
+            assert "3m-g7716v6" in r_g7_chk.stdout
+            subprocess.run([inst_g7, "--sim-file", f_g7_in, "--flash", "--sim-out", f_g7_out],
+                           check=True, stdout=subprocess.DEVNULL)
+            g7_d = open(f_g7_out, "rb").read()
+            assert g7_d[:0x200000] == bytes(stock3_g7[:0x200000]), "G7716V6 OEM signed blobs @0x140000..0x200000 altered!"
+            assert g7_d[0x200000:0x200000 + len(uimg)] == uimg and g7_d[0x240000:0x240000 + len(uimg)] == uimg
+            subprocess.run([inst_g7, "--sim-file", f_g7_out, "--uninstall", "--sim-out", f_g7_un],
+                           check=True, stdout=subprocess.DEVNULL)
+            g7_u = open(f_g7_un, "rb").read()
+            assert g7_u[:0x200000] == bytes(stock3_g7[:0x200000])
+            assert all(b == 0xff for b in g7_u[0x200000:0x280000])
+            print("  [PASS] C installer G7716V6 (3m-g7716v6) E2E tests (check/flash/blob-guard/uninstall)")
+
+            # 5g. 2m-512k-early layout (Stage-2 ~0xF2A00 + 512K Env @0x180000, Slot A/B 0x100000/0x140000)
+            stock2_early = bytearray(b"\xff" * 0x200000)
+            stock2_early[0x800:0x804] = struct.pack("<I", 0x14000010)
+            stock2_early[0x20000:0xf2a00] = b"\x55" * (0xf2a00 - 0x20000)
+            stock2_early[0x30000:0x30006] = b"bootm\x00"
+            early_env = b"bootcmd=zxboot\x00bootdelay=1\x00baudrate=115200\x00\x00".ljust(0x80000 - 4, b"\x00")
+            struct.pack_into("<I", stock2_early, 0x180000, zlib.crc32(early_env) & 0xffffffff)
+            stock2_early[0x180004:0x200000] = early_env
+            out_e, meta_e, _ = st.stitch_mtd1(bytes(stock2_early), uimg, "192.168.1.1")
+            assert meta_e["profile"]["name"] == "2m-512k-early"
+            assert out_e[:0x100000] == bytes(stock2_early[:0x100000])
+            assert st.verify_slot_uimage(out_e[0x100000:0x140000])["ip_str"] == "192.168.1.1"
+            assert st.verify_slot_uimage(out_e[0x140000:0x180000])["ip_str"] == "192.168.1.1"
+            assert dict(st.inspect_factory_mtd1(out_e)["env_kv"])["ub_ra"] == "nand read 89200000 100000 40000"
+            # Short foreign blob at 0x0e0000 (0x0f0000 blank) must stay 2m-512k and fail closed
+            junk_e = bytearray(stock2_early)
+            junk_e[0x20000:0xf2a00] = b"\xff" * (0xf2a00 - 0x20000)
+            junk_e[0x20000:0xc8000] = b"\x55" * 0xa8000
+            junk_e[0x30000:0x30006] = b"bootm\x00"
+            junk_e[0x0e0000:0x0e0004] = b"JUNK"
+            try:
+                st.inspect_factory_mtd1(bytes(junk_e))
+                raise AssertionError("short junk at 0x0e0000 misdetected as 2m-512k-early")
+            except ValueError:
+                pass
+            # C installer E2E for 2m-512k-early using a realistic ~255 KiB uImage
+            # (check/flash/re-flash/uninstall + corrupted Slot A/B must NEVER misclassify as 2m-tail)
+            full_pay = uimg[64:] + b"\xaa" * (258560 - len(uimg))
+            full_hdr = bytearray(uimg[:64])
+            struct.pack_into(">I", full_hdr, 12, len(full_pay))
+            struct.pack_into(">I", full_hdr, 24, zlib.crc32(full_pay) & 0xffffffff)
+            full_hdr[4:8] = b"\x00\x00\x00\x00"
+            struct.pack_into(">I", full_hdr, 4, zlib.crc32(full_hdr) & 0xffffffff)
+            uimg_full = bytes(full_hdr) + full_pay
+            f_e_uimg = os.path.join(td, "early-zx279133.uimg")
+            open(f_e_uimg, "wb").write(uimg_full)
+            inst_e = os.path.join(td, "inst-early")
+            subprocess.run([builder, "--host", "--board", "fxm6000", "--soc", "zx279133",
+                            f_e_uimg, inst_e], check=True, stdout=subprocess.DEVNULL)
+            f_e_in = os.path.join(td, "early_in.bin")
+            f_e_out = os.path.join(td, "early_out.bin")
+            f_e_un = os.path.join(td, "early_un.bin")
+            open(f_e_in, "wb").write(stock2_early)
+            r_echk = subprocess.run([inst_e, "--sim-file", f_e_in, "--check"],
+                                    check=True, capture_output=True, text=True)
+            assert "2m-512k-early" in r_echk.stdout
+            subprocess.run([inst_e, "--sim-file", f_e_in, "--flash", "--sim-out", f_e_out],
+                           check=True, stdout=subprocess.DEVNULL)
+            e_d = open(f_e_out, "rb").read()
+            assert e_d[:0x100000] == bytes(stock2_early[:0x100000])
+            assert e_d[0x100000:0x100000 + len(uimg_full)] == uimg_full
+            assert e_d[0x140000:0x140000 + len(uimg_full)] == uimg_full
+            # Corrupted header CRC in Slot A or Slot B on a full-size 255 KiB image must fail closed
+            # under 2m-512k-early (must NOT silently misclassify as 2m-tail in either stitcher or installer)
+            for tag, cor_off in (("slotA", 0x100010), ("slotB", 0x140010)):
+                e_corrupt = bytearray(e_d)
+                e_corrupt[cor_off] ^= 0xff
+                try:
+                    st.inspect_factory_mtd1(bytes(e_corrupt))
+                    raise AssertionError(f"stitch_zte_mtd1 accepted 2m-512k-early with corrupted {tag}")
+                except ValueError:
+                    pass
+                f_e_cor = os.path.join(td, f"early_corrupt_{tag}.bin")
+                open(f_e_cor, "wb").write(e_corrupt)
+                r_ecor = subprocess.run([inst_e, "--sim-file", f_e_cor, "--check"],
+                                        capture_output=True, text=True)
+                assert r_ecor.returncode != 0, f"installer accepted 2m-512k-early corrupted {tag}: {r_ecor.stdout}"
+                assert "2m-tail" not in (r_ecor.stdout + r_ecor.stderr), (
+                    f"installer misclassified corrupted {tag} 2m-512k-early as 2m-tail"
+                )
+            subprocess.run([inst_e, "--sim-file", f_e_out, "--uninstall", "--sim-out", f_e_un],
+                           check=True, stdout=subprocess.DEVNULL)
+            e_u = open(f_e_un, "rb").read()
+            assert e_u[:0x100000] == bytes(stock2_early[:0x100000])
+            assert all(b == 0xff for b in e_u[0x100000:0x180000])
+            print("  [PASS] 2m-512k-early stitcher & C installer E2E tests (check/flash/255K-corrupt-slotAB-guard/uninstall)")
 
     # 6. WebUI LZMA1 source-to-header sync & FE->BE route contract check
     gen_web = os.path.join(os.path.dirname(__file__), "gen_web_ui.py")
@@ -440,6 +550,33 @@ def run_tests(uimg_paths: list):
     )
     assert bus_ff == ["g7611v2.h", "sk_d849l.h"], f"Unexpected BUS=0xff profiles: {bus_ff}"
     print(f"  [PASS] MDIO0 pad isolation guard ({len(bus_ff)} internal-GEPHY-only ZX279133 profiles)")
+
+    # 9. Dual-slot single-damage self-heal, data-CRC & UBI EC CRC32 guards (Issues #21/#24 & PR #22)
+    nand_c = open(os.path.join(repo_root, "board/zte/zx27913x/zx27913x_spifc_nand.c"), encoding="utf-8").read()
+    boot_c = open(os.path.join(repo_root, "board/zte/zx27913x/zwrt_boot.c"), encoding="utf-8").read()
+    assert "state[sib] != SLOT_VALID" in nand_c and "sole healthy" in nand_c, (
+        "zx_verify_live_mtd1_slots_safe must require healthy sibling SLOT_VALID and protect sole healthy slot"
+    )
+    assert "zx_slot_data_crc_ok" in nand_c and "zx_uimg_buf_valid" in nand_c, (
+        "Slot self-heal and zwrt_save_lan_ip must verify full uImage payload CRC32 before trusting or re-signing a slot"
+    )
+    assert "env_early_slot_a" in nand_c, (
+        "zx_ensure_2m_env_probed must keep 2m-512k-early active on single-slot damage via verified ub_ra"
+    )
+    assert "if (damaged_mask == BIT(0) && UBOOT_SLOT_A_OFF != UBOOT_SLOT_B_OFF)" in nand_c, (
+        "zwrt_update_uboot_slots must heal damaged Slot A before touching healthy Slot B on slot=both"
+    )
+    assert "zx_ubi_read_blk_ec_seq" in nand_c and "zx_ubi_read_blk_ec_seq" in boot_c, (
+        "sync_fdt_partitions stale-ZWPT guard must reuse CRC32-verified ubi_read_peb_headers via zx_ubi_read_blk_ec_seq"
+    )
+    print("  [PASS] Dual-slot self-heal, payload-CRC, 2m-512k-early & UBI-EC-CRC32 guards")
+
+    # 10. Generic OEM SoC compatible hint guard (zte,132 / zte,133 / zte,132s / zte,133s; Issue #25)
+    inst_c = open(os.path.join(repo_root, "tools/zwrt_zte/zwrt_uboot_install.c"), encoding="utf-8").read()
+    assert 'strcmp(s, "zte,132") == 0 || strcmp(s, "zte,133") == 0' in inst_c, (
+        "Installer must recognize generic OEM SoC compatibles zte,132 and zte,133 for fail-closed hints"
+    )
+    print("  [PASS] Generic OEM SoC compatible hint guard (Issue #25)")
 
     print("ALL ZWRT U-BOOT HOST REGRESSION TESTS PASSED!")
 

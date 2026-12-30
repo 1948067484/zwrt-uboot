@@ -1,0 +1,6 @@
+{
+  "openwrt_device": "zte_f7615tv3-4m",
+  "covers_variants": [
+    "ZTE ZXHN F7615TV3 (4 MiB calibration layout: parameter tags 4 MiB @0x500000, wlan 4 MiB @0x900000, usercfg 8 MiB @0xd00000, dbus 2 MiB @0x1500000)"
+  ]
+}

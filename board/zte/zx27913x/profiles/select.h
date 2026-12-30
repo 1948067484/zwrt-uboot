@@ -32,6 +32,8 @@
 #include "f7615mv30.h"
 #elif defined(CONFIG_ZWRT_BOARD_F7615UV3B)
 #include "f7615uv3b.h"
+#elif defined(CONFIG_ZWRT_BOARD_F7615TV3_4M)
+#include "f7615tv3_4m.h"
 #elif defined(CONFIG_ZWRT_BOARD_SG350H)
 #include "sg350h.h"
 #elif defined(CONFIG_ZWRT_BOARD_SG651H)
@@ -46,6 +48,8 @@
 #include "hx5_9salite.h"
 #elif defined(CONFIG_ZWRT_BOARD_D849N_CU)
 #include "d849n_cu.h"
+#elif defined(CONFIG_ZWRT_BOARD_D849N_CM)
+#include "d849n_cm.h"
 #elif defined(CONFIG_ZWRT_BOARD_SK_D840L)
 #include "sk_d840l.h"
 #elif defined(CONFIG_ZWRT_BOARD_SK_D840N)
@@ -68,6 +72,8 @@
 #include "g301.h"
 #elif defined(CONFIG_ZWRT_BOARD_G100)
 #include "g100.h"
+#elif defined(CONFIG_ZWRT_BOARD_G7716V6)
+#include "g7716v6.h"
 #elif defined(CONFIG_ZWRT_BOARD_ZX279133_PROBE)
 #include "zx279133_probe.h"
 #elif defined(CONFIG_ZWRT_BOARD_ZX279132_PROBE)

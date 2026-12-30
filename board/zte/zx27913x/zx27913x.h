@@ -120,9 +120,16 @@ static inline bool zx_mtd1_tail_slot_active(void) { return zx_mtd1_layout()->tai
 #define ZWRT_CFG_POOL_OFF        0x002c0000U
 #define ZWRT_CFG_POOL_SIZE       0x00040000U
 #else
-/* 3 MiB u-boot partition tail dual-slot + 3-block zero-wear cfg pool (SOBS v1.0) */
+/* 3 MiB u-boot partition tail dual-slot + 3-block zero-wear cfg pool (SOBS v1.0).
+ * Boards whose factory Stage-2/signed blobs reach 0x200000 (e.g. G7716V6) override
+ * the slot offsets in their board profile so slots land in the virgin tail window. */
+#ifdef BOARD_UBOOT_SLOT_A_OFF
+#define UBOOT_SLOT_A_OFF         BOARD_UBOOT_SLOT_A_OFF
+#define UBOOT_SLOT_B_OFF         BOARD_UBOOT_SLOT_B_OFF
+#else
 #define UBOOT_SLOT_A_OFF         0x001c0000U
 #define UBOOT_SLOT_B_OFF         0x00220000U
+#endif
 #define UBOOT_SLOT_SIZE          0x00040000U
 #define UBOOT_STOCK_ENV_OFF      0x00280000U
 #define UBOOT_STOCK_ENV_SIZE     0x00020000U
@@ -454,6 +461,7 @@ int zx_ubi_read_volume(const char *part_name, u32 vol_id, u8 *dst, u32 max_len,
 		       u32 *out_len, char *vol_name_out, size_t name_cap);
 int zx_ubi_find_volume_by_name(const char *part_name, const char *vol_name,
 			       u32 *vol_id_out);
+bool zx_ubi_read_blk_ec_seq(u32 blk, u32 *seq_out);
 
 void zwpt_get_table(struct zwpt_table *out, bool *is_custom);
 int zwpt_get_part(const char *name, u32 *off_out, u32 *size_out);

@@ -1125,6 +1125,82 @@ static void fdt_enable_stock_spifc(void *fdt)
 	}
 }
 
+/*
+ * True only when [off, off + size) begins a UBI image on flash: its first
+ * good PEB has a CRC32-verified UBI EC header whose image_seq differs from
+ * the preceding good PEB (rejecting mid-image offsets).
+ */
+static noinline bool zwrt_flash_offset_is_ubi_start(u32 off, u32 size)
+{
+	u32 seq, prev_seq, cur = off, tries;
+
+	if ((off % SPINAND_BLK_SIZE) || size < SPINAND_BLK_SIZE ||
+	    off > 0xffffffffU - size)
+		return false;
+	for (tries = 0; tries < 4U && cur + SPINAND_BLK_SIZE <= off + size;
+	     tries++, cur += SPINAND_BLK_SIZE) {
+		if (!zx_spifc_block_is_bad(cur / SPINAND_BLK_SIZE))
+			break;
+	}
+	if (cur + SPINAND_BLK_SIZE > off + size ||
+	    !zx_ubi_read_blk_ec_seq(cur / SPINAND_BLK_SIZE, &seq))
+		return false;
+	for (tries = 1U; tries <= 4U && off >= tries * SPINAND_BLK_SIZE; tries++) {
+		u32 prev = off - tries * SPINAND_BLK_SIZE;
+
+		if (zx_spifc_block_is_bad(prev / SPINAND_BLK_SIZE))
+			continue;
+		if (zx_ubi_read_blk_ec_seq(prev / SPINAND_BLK_SIZE, &prev_seq) &&
+		    prev_seq == seq)
+			return false;
+		break;
+	}
+	return true;
+}
+
+static bool zwpt_table_matches_flash_ubi(const struct zwpt_table *tbl)
+{
+	u32 i, ubi_parts = 0;
+
+	for (i = 0; i < tbl->count; i++) {
+		const char *lbl = tbl->parts[i].name;
+
+		if (strcmp(lbl, "rootfs") && strcmp(lbl, "ubi"))
+			continue;
+		if (!zx_spifc_range_is_writable(tbl->parts[i].offset, tbl->parts[i].size))
+			continue;
+		ubi_parts++;
+		if (!zwrt_flash_offset_is_ubi_start(tbl->parts[i].offset, tbl->parts[i].size))
+			return false;
+	}
+	return ubi_parts > 0;
+}
+
+static bool fdt_partitions_match_flash_ubi(void *fdt, int parts_node)
+{
+	int sub, ubi_parts = 0;
+
+	fdt_for_each_subnode(sub, fdt, parts_node) {
+		const char *lbl = fdt_getprop(fdt, sub, "label", NULL);
+		int rlen = 0;
+		const fdt32_t *reg = fdt_getprop(fdt, sub, "reg", &rlen);
+		u32 p_off, p_sz;
+
+		if (!lbl || !reg || rlen != 8)
+			continue;
+		if (strcmp(lbl, "rootfs") && strcmp(lbl, "ubi"))
+			continue;
+		p_off = be32_to_cpu(reg[0]);
+		p_sz  = be32_to_cpu(reg[1]);
+		if (!zx_spifc_range_is_writable(p_off, p_sz))
+			continue;
+		ubi_parts++;
+		if (!zwrt_flash_offset_is_ubi_start(p_off, p_sz))
+			return false;
+	}
+	return ubi_parts > 0;
+}
+
 static void sync_fdt_partitions(void *fdt)
 {
 	struct zwpt_table tbl;
@@ -1187,6 +1263,21 @@ static void sync_fdt_partitions(void *fdt)
 		needs_sync = true;
 
 	if (!needs_sync) {
+		fdt_pack(fdt);
+		return;
+	}
+
+	/*
+	 * Stale custom G76P/ZWPT guard: only when the saved custom table's
+	 * rootfs/ubi offset(s) do NOT start a UBI image on flash while the
+	 * FIT DTB's own rootfs/ubi offset(s) DO, keep the FIT DTB untouched
+	 * so Linux does not attach UBI mid-image and panic. Valid custom
+	 * layouts (matching flash or fresh/empty flash) remain honored.
+	 */
+	if (!zwpt_table_matches_flash_ubi(&tbl) &&
+	    fdt_partitions_match_flash_ubi(fdt, parts_node)) {
+		printf("zwrtboot: stale zwpt '%s'; keeping FIT DTB\n",
+		       zwpt_active_layout_name());
 		fdt_pack(fdt);
 		return;
 	}
@@ -1901,11 +1992,39 @@ static int zx_poll_uart_abort(void)
 	return ZX_ABORT_NONE;
 }
 
+/* Returns 1 if active LAN link brought up, 0 if no active port yet, -1 on eth_init failure */
+static noinline int zx_net_abort_try_bringup(struct udevice **dev_out, u8 our_mac[6], u32 *our_ip_be_out)
+{
+	struct udevice *dev = *dev_out;
+	const char *ip_str;
+
+	if (!dev)
+		dev = eth_get_dev();
+	if (!dev && uclass_first_device_err(UCLASS_ETH, &dev))
+		dev = NULL;
+	*dev_out = dev;
+	if (!dev || eth_init() < 0)
+		return -1;
+	if (!zx_eth_get_active_mask()) {
+		eth_halt();
+		return 0;
+	}
+	memcpy(our_mac, ((struct eth_pdata *)dev_get_plat(dev))->enetaddr, 6);
+	ip_str = env_get("ipaddr");
+	if (!ip_str || !*ip_str)
+		ip_str = "192.168.1.1";
+	zwrt_sync_net_ip_vars(ip_str, env_get("serverip"));
+	*our_ip_be_out = string_to_ip(ip_str).s_addr;
+	printf("zwrtboot: LAN mask=0x%x UDP:%u\n",
+	       zx_eth_get_active_mask(), ZX_NET_ABORT_LISTEN_PORT);
+	return 1;
+}
+
 int zx_net_abort_poll_window(u32 default_window_ms)
 {
 	const char *dis = env_get("disable_net_abort");
 	const char *win_s = env_get("failsafe_wait_ms") ?: env_get("net_abort_ms");
-	const char *ip_str, *kname = NULL;
+	const char *kname = NULL;
 	struct udevice *dev = NULL;
 	u8 our_mac[6] = { 0 };
 	static const u8 bcast_mac[6] = { 0xff, 0xff, 0xff, 0xff, 0xff, 0xff };
@@ -1914,7 +2033,7 @@ int zx_net_abort_poll_window(u32 default_window_ms)
 	bool net_en = !(dis && (!strcmp(dis, "1") || !strcasecmp(dis, "true")));
 	bool eth_up = false, los_state = false;
 	int uart_res = ZX_ABORT_NONE;
-	ulong t0, last_key_ms = 0, last_wdt_ms = 0;
+	ulong t0, last_key_ms = 0, last_wdt_ms = 0, last_link_ms = 0;
 
 	if (win_s) {
 		while (*win_s == ' ' || *win_s == '\t') win_s++;
@@ -1943,24 +2062,10 @@ int zx_net_abort_poll_window(u32 default_window_ms)
 
 	/* Bring up UDP :37541 listener only if physical LAN carrier is active (< 2 ms check when unplugged) */
 	if (net_en && zx_eth_any_phy_linked_fast()) {
-		dev = eth_get_dev();
-		if (!dev && uclass_first_device_err(UCLASS_ETH, &dev))
-			dev = NULL;
-		if (dev && eth_init() >= 0) {
-			if (zx_eth_get_active_mask()) {
-				eth_up = true;
-				memcpy(our_mac, ((struct eth_pdata *)dev_get_plat(dev))->enetaddr, 6);
-				ip_str = env_get("ipaddr");
-				if (!ip_str || !*ip_str)
-					ip_str = "192.168.1.1";
-				zwrt_sync_net_ip_vars(ip_str, env_get("serverip"));
-				our_ip_be = string_to_ip(ip_str).s_addr;
-				printf("zwrtboot: LAN mask=0x%x UDP:%u\n",
-				       zx_eth_get_active_mask(), ZX_NET_ABORT_LISTEN_PORT);
-			} else {
-				eth_halt();
-			}
-		}
+		int rc = zx_net_abort_try_bringup(&dev, our_mac, &our_ip_be);
+		eth_up = (rc > 0);
+		if (rc < 0)
+			net_en = false;
 	} else if (!blink_los) {
 		return ZX_ABORT_NONE;
 	}
@@ -1993,8 +2098,19 @@ int zx_net_abort_poll_window(u32 default_window_ms)
 			break;
 
 		if (!eth_up) {
-			udelay(1000);
-			continue;
+			if (net_en && (elapsed - last_link_ms) >= 200UL) {
+				last_link_ms = elapsed;
+				if (zx_eth_any_phy_linked_fast()) {
+					int rc = zx_net_abort_try_bringup(&dev, our_mac, &our_ip_be);
+					eth_up = (rc > 0);
+					if (rc < 0)
+						net_en = false;
+				}
+			}
+			if (!eth_up) {
+				udelay(1000);
+				continue;
+			}
 		}
 		plen = eth_get_ops(dev)->recv(dev, 0, &pkt);
 		if (plen <= 0) {

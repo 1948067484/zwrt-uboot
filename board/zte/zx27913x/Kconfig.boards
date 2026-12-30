@@ -47,6 +47,9 @@ config ZWRT_BOARD_F7615MV30
 config ZWRT_BOARD_F7615UV3B
 	bool "ZTE ZXHN F7615UV3b (ZX279133, zx279133-zte-f7615uv3b.dts)"
 
+config ZWRT_BOARD_F7615TV3_4M
+	bool "ZTE ZXHN F7615TV3 (4M layout) (ZX279133, zx279133-zte-f7615tv3-4m.dts)"
+
 config ZWRT_BOARD_SG350H
 	bool "STAR SG350H (ZX279133, zx279133-star-sg350h.dts)"
 
@@ -67,6 +70,9 @@ config ZWRT_BOARD_HX5_9SALITE
 
 config ZWRT_BOARD_D849N_CU
 	bool "Skyworth SK-D849N CU (ZX279133, zx279133-skyworth-d849n-cu.dts)"
+
+config ZWRT_BOARD_D849N_CM
+	bool "Skyworth SK-D849N CM (ZX279133, zx279133-skyworth-d849n-cm.dts)"
 
 config ZWRT_BOARD_SK_D840L
 	bool "Skyworth SK-D840L (ZX279133, zx279133-skyworth-sk-d840l.dts)"
@@ -100,6 +106,9 @@ config ZWRT_BOARD_G301
 
 config ZWRT_BOARD_G100
 	bool "ZTE ZXHN G100 (ZX279132, zx279132-zte-g100.dts)"
+
+config ZWRT_BOARD_G7716V6
+	bool "ZTE ZXHN G7716V6 (ZX279133, zx279133-zte-g7716v6.dts)"
 
 config ZWRT_BOARD_ZX279133_PROBE
 	bool "ZTE ZX279133 Hardware Adaptation Probe (Read-Only) (ZX279133, zx279133.dtsi (probe-ro))"

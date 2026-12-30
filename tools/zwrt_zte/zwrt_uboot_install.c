@@ -101,6 +101,25 @@ static const struct layout_profile PROF_3M = {
 	.cfg_pool_size = 0x060000U,
 };
 
+/*
+ * G7716V6 (2 KiB-page SPI-NAND): factory Stage-1 @0x0..0xda200 (S2 @0x20010),
+ * followed by two identical 384 KiB signed blobs at 0x140000 and 0x1a0000.
+ * The classic 3m Slot A (0x1c0000) collides with the second blob, so the only
+ * virgin window [0x200000, 0x280000) is used for Slot A/Slot B (256 KiB each).
+ * Stock Env stays at 0x280000 (128 KiB), cfg pool at 0x2a0000 (384 KiB).
+ */
+static const struct layout_profile PROF_3M_G7716V6 = {
+	.name = "3m-g7716v6",
+	.part_size = 0x300000U,
+	.slot_a = 0x200000U,
+	.guard1 = 0x240000U,
+	.slot_b = 0x240000U,
+	.guard2 = 0x280000U,
+	.env_scan_min = 0x280000U,
+	.cfg_pool_off = 0x2a0000U,
+	.cfg_pool_size = 0x060000U,
+};
+
 static const struct layout_profile PROF_3M_4K = {
 	.name = "3m-4k",
 	.part_size = 0x300000U,
@@ -135,6 +154,24 @@ static const struct layout_profile PROF_2M_512K = {
 	.env_scan_min = 0x160000U,
 	.cfg_pool_off = 0x160000U,
 	.cfg_pool_size = 0x020000U,
+};
+
+/*
+ * 2 MiB + 512 KiB Env boards whose factory Stage-2 ends before 0x100000,
+ * e.g. CMCC FXM6000 (V6F4.AA1.03: Stage-2 ends at ~0xF2A00, 512 KiB Env
+ * @0x180000). Classic 2m Slot A/B (0x100000/0x140000) stay free, while the
+ * 512 KiB Env tail leaves no room for a G76P/ZWPT cfg pool.
+ */
+static const struct layout_profile PROF_2M_512K_EARLY = {
+	.name = "2m-512k-early",
+	.part_size = 0x200000U,
+	.slot_a = 0x100000U,
+	.guard1 = 0x140000U,
+	.slot_b = 0x140000U,
+	.guard2 = 0x180000U,
+	.env_scan_min = 0x160000U,
+	.cfg_pool_off = 0U,
+	.cfg_pool_size = 0U,
 };
 
 /*
@@ -463,10 +500,52 @@ static bool is_valid_slot_uimg(const uint8_t *sc)
 	uint32_t dsz = rd_be32(sc + 12);
 	uint32_t ld = rd_be32(sc + 16);
 	uint32_t ep = rd_be32(sc + 20);
+	uint8_t hdr[UIMG_HDR_LEN];
 
-	return mg == UIMG_MAGIC && ld == UIMG_LOAD_ADDR &&
-	       ep == UIMG_LOAD_ADDR &&
-	       dsz > 0U && dsz <= (SLOT_SIZE - UIMG_HDR_LEN);
+	if (!(mg == UIMG_MAGIC && ld == UIMG_LOAD_ADDR &&
+	      ep == UIMG_LOAD_ADDR &&
+	      dsz > 0U && dsz <= (SLOT_SIZE - UIMG_HDR_LEN)))
+		return false;
+	/* Match U-Boot zx_page_is_valid_uimg(): header CRC32 must verify. */
+	memcpy(hdr, sc, sizeof(hdr));
+	memset(hdr + 4, 0, 4);
+	return calc_crc32(hdr, sizeof(hdr)) == rd_be32(sc + 4);
+}
+
+static const char *find_env_val(const struct boot_audit *a, const char *key);
+
+/*
+ * True when a 2 MiB + 512 KiB Env boot partition keeps classic 2m slot
+ * positions 0x100000/0x140000 (early layout): factory Stage-2 occupies
+ * 0x0e0000 and 0x0f0000 (not blank and not a deployed 2m-512k Slot A
+ * uImage) while both 256 KiB windows [0x100000,0x140000) and
+ * [0x140000,0x180000) are blank/valid uImages, OR one slot is already a
+ * deployed 2m-512k-early uImage (Slot A valid uImage, or verified 512K Env
+ * ub_ra targets 0x100000 with valid Slot B) so a corrupted sibling fails
+ * closed under 2m-512k-early rather than misclassifying as 2m-tail.
+ * Mirrors U-Boot zx_ensure_2m_env_probed() and stitch_zte_mtd1.py.
+ */
+static bool is_early_512k_layout(const uint8_t *img, uint32_t img_size,
+				 const struct boot_audit *a)
+{
+	bool s10_uimg, s14_uimg, s10_ok, s14_ok, env_early;
+	const char *ub_ra;
+
+	if (img_size < 0x200000U)
+		return false;
+	if (is_all_ff(img + 0x0e0000U, 0x800U) ||
+	    is_valid_slot_uimg(img + 0x0e0000U))
+		return false;
+	if (is_all_ff(img + 0x0f0000U, 0x800U) ||
+	    is_valid_slot_uimg(img + 0x0f0000U))
+		return false;
+	s10_uimg = is_valid_slot_uimg(img + 0x100000U);
+	s14_uimg = is_valid_slot_uimg(img + 0x140000U);
+	s10_ok = is_all_ff(img + 0x100000U, SLOT_SIZE) || s10_uimg;
+	s14_ok = is_all_ff(img + 0x140000U, SLOT_SIZE) || s14_uimg;
+	ub_ra = find_env_val(a, "ub_ra");
+	env_early = (ub_ra && strstr(ub_ra, " 100000 ") != NULL);
+	return (s10_ok && s14_ok) || s10_uimg || (env_early && s14_uimg);
 }
 
 /*
@@ -487,6 +566,11 @@ static bool is_tail_slot_layout(const uint8_t *img, uint32_t img_size,
 
 	if (a->prof != p || a->env_off != 0x180000U || a->env_size != 0x80000U)
 		return false;
+	{
+		const char *ub_ra = find_env_val(a, "ub_ra");
+		if (ub_ra && strstr(ub_ra, " 100000 ") != NULL)
+			return false;
+	}
 	if (PROF_2M_TAIL.slot_a + SLOT_SIZE > img_size)
 		return false;
 	if (a->s2_end > PROF_2M_TAIL.slot_a)
@@ -1168,6 +1252,9 @@ static int audit_boot_image(const uint8_t *img, uint32_t img_size,
 
 	if (img_size == 0x300000U) {
 		a->prof = &PROF_3M;
+		if (strcmp(ZWRT_INST_BOARD, "g7716v6") == 0 ||
+		    strcmp(ZWRT_INST_BOARD, "g7716v6_probe") == 0)
+			a->prof = &PROF_3M_G7716V6;
 	} else if (img_size == 0x200000U) {
 		a->prof = &PROF_2M;
 	} else if (img_size == 0x100000U) {
@@ -1200,7 +1287,10 @@ static int audit_boot_image(const uint8_t *img, uint32_t img_size,
 
 	if (a->prof == &PROF_2M && found_env &&
 	    a->env_off == 0x180000U && a->env_size == 0x80000U) {
-		a->prof = &PROF_2M_512K;
+		if (is_early_512k_layout(img, img_size, a))
+			a->prof = &PROF_2M_512K_EARLY;
+		else
+			a->prof = &PROF_2M_512K;
 	} else if (a->prof == &PROF_3M && found_env &&
 		   a->env_off == 0x280000U && a->env_size == 0x40000U) {
 		a->prof = &PROF_3M_4K;
@@ -1714,7 +1804,8 @@ static int check_runtime_board_compat(const struct cli_opts *opt)
 		}
 		if (matched)
 			break;
-		if (strcmp(s, "zte,132s") == 0 || strcmp(s, "zte,133s") == 0)
+		if (strcmp(s, "zte,132s") == 0 || strcmp(s, "zte,133s") == 0 ||
+		    strcmp(s, "zte,132") == 0 || strcmp(s, "zte,133") == 0)
 			oem_generic = s;
 		i += (ssize_t)strlen(s) + 1;
 	}
@@ -1724,9 +1815,11 @@ static int check_runtime_board_compat(const struct cli_opts *opt)
 			opt->force_board ? "WARNING" : "FAIL-CLOSED",
 			buf, ZWRT_INST_COMPAT);
 		if (oem_generic) {
+			bool is_132 = (strcmp(oem_generic, "zte,132s") == 0 || strcmp(oem_generic, "zte,132") == 0);
+			bool is_133 = (strcmp(oem_generic, "zte,133s") == 0 || strcmp(oem_generic, "zte,133") == 0);
 			bool soc_match =
-				(strcmp(oem_generic, "zte,132s") == 0 && strcmp(ZWRT_INST_SOC, "zx279132") == 0) ||
-				(strcmp(oem_generic, "zte,133s") == 0 && strcmp(ZWRT_INST_SOC, "zx279133") == 0);
+				(is_132 && strcmp(ZWRT_INST_SOC, "zx279132") == 0) ||
+				(is_133 && strcmp(ZWRT_INST_SOC, "zx279133") == 0);
 			if (!soc_match) {
 				fprintf(stderr,
 					"WARNING: Generic OEM SoC '%s' does NOT match installer target SoC '%s'!\n",

@@ -247,6 +247,22 @@ define U-Boot/zte_f7615uv3b_probe
   UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615uv3b-probe
   BUILD_DEVICES:=zte_f7615uv3b
 endef
+define U-Boot/zte_f7615tv3_4m
+  NAME:=ZTE ZXHN F7615TV3 (4M layout) (ZX279133)
+  UBOOT_CONFIG:=zte_f7615tv3_4m
+  UBOOT_SHORT_SLUG:=f7615tv3_4m
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615tv3_4m
+  BUILD_DEVICES:=zte_f7615tv3-4m
+endef
+define U-Boot/zte_f7615tv3_4m_probe
+  NAME:=ZTE ZXHN F7615TV3 (4M layout) (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_f7615tv3_4m_probe
+  UBOOT_SHORT_SLUG:=f7615tv3_4m-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-f7615tv3_4m-probe
+  BUILD_DEVICES:=zte_f7615tv3-4m
+endef
 define U-Boot/zte_sg350h
   NAME:=STAR SG350H (ZX279133)
   UBOOT_CONFIG:=zte_sg350h
@@ -358,6 +374,22 @@ define U-Boot/zte_d849n_cu_probe
   UBOOT_SOC:=zx279133
   UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-d849n_cu-probe
   BUILD_DEVICES:=skyworth_sk-d849n-cu
+endef
+define U-Boot/zte_d849n_cm
+  NAME:=Skyworth SK-D849N CM (ZX279133)
+  UBOOT_CONFIG:=zte_d849n_cm
+  UBOOT_SHORT_SLUG:=d849n_cm
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-d849n_cm
+  BUILD_DEVICES:=skyworth_sk-d849n-cm
+endef
+define U-Boot/zte_d849n_cm_probe
+  NAME:=Skyworth SK-D849N CM (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_d849n_cm_probe
+  UBOOT_SHORT_SLUG:=d849n_cm-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-d849n_cm-probe
+  BUILD_DEVICES:=skyworth_sk-d849n-cm
 endef
 define U-Boot/zte_sk_d840l
   NAME:=Skyworth SK-D840L (ZX279133)
@@ -535,6 +567,22 @@ define U-Boot/zte_g100_probe
   UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g100-probe
   BUILD_DEVICES:=zte_g100
 endef
+define U-Boot/zte_g7716v6
+  NAME:=ZTE ZXHN G7716V6 (ZX279133)
+  UBOOT_CONFIG:=zte_g7716v6
+  UBOOT_SHORT_SLUG:=g7716v6
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7716v6
+  BUILD_DEVICES:=zte_g7716v6
+endef
+define U-Boot/zte_g7716v6_probe
+  NAME:=ZTE ZXHN G7716V6 (ZX279133) [Per-Board PROBE-RO]
+  UBOOT_CONFIG:=zte_g7716v6_probe
+  UBOOT_SHORT_SLUG:=g7716v6-probe-ro
+  UBOOT_SOC:=zx279133
+  UBOOT_MKIMAGE_NAME:=ZWRT-2026.10-g7716v6-probe
+  BUILD_DEVICES:=zte_g7716v6
+endef
 define U-Boot/zte_zx279133_probe
   NAME:=ZTE ZX279133 Hardware Adaptation Probe (Read-Only)
   UBOOT_CONFIG:=zte_zx279133_probe
@@ -581,6 +629,8 @@ UBOOT_TARGETS := \
 	zte_f7615mv30_probe \
 	zte_f7615uv3b \
 	zte_f7615uv3b_probe \
+	zte_f7615tv3_4m \
+	zte_f7615tv3_4m_probe \
 	zte_sg350h \
 	zte_sg350h_probe \
 	zte_sg651h \
@@ -595,6 +645,8 @@ UBOOT_TARGETS := \
 	zte_hx5_9salite_probe \
 	zte_d849n_cu \
 	zte_d849n_cu_probe \
+	zte_d849n_cm \
+	zte_d849n_cm_probe \
 	zte_sk_d840l \
 	zte_sk_d840l_probe \
 	zte_sk_d840n \
@@ -617,6 +669,8 @@ UBOOT_TARGETS := \
 	zte_g301_probe \
 	zte_g100 \
 	zte_g100_probe \
+	zte_g7716v6 \
+	zte_g7716v6_probe \
 	zte_zx279133_probe \
 	zte_zx279132_probe
 

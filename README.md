@@ -13,14 +13,18 @@
 1. **原厂 Stage-1 / Stage-2 一字节不动**
    - 安装器与 U-Boot 内置硬件级写栅栏，**严格禁止擦写 `[0x000000 .. Slot A)` 区域**。
    - 仅利用引导分区尾部原本全 `0xFF` 的剩余空间放置双备份 `.uimg`（Slot A + Slot B）和 `G76P`/`ZWPT` 零磨损配置池。
-2. **自动对齐四种中兴引导分区布局**
+2. **自动对齐多种中兴引导分区布局**
 
    | 布局 | 分区大小 | Slot A (256 KiB) | Slot B (256 KiB) | 配置池 (`G76P`/`ZWPT`) | 原厂 Env | 典型机型 |
    | --- | --- | --- | --- | --- | --- | --- |
-   | `3m` | 3 MiB | `0x1c0000` | `0x220000` | `0x2a0000` (384 KiB) | `0x280000` (128 KiB) | G7615AV5 / G7615V2 / G7615 / F7615MV3 等 |
+   | `3m` | 3 MiB | `0x1c0000` | `0x220000` | `0x2a0000` (384 KiB) | `0x280000` (128 KiB) | G7615AV5 / G7615V2 / G7615 / F7615MV3 / F7615TV3 等 |
+   | `3m-g7716v6` | 3 MiB | `0x200000` | `0x240000` | `0x2a0000` (384 KiB) | `0x280000` (128 KiB) | ZTE ZXHN G7716V6（避开 `0x140000`/`0x1a0000` 原厂签名 blob） |
    | `3m-4k` | 3 MiB (4K/256K) | `0x1c0000` | `0x200000` | `0x2c0000` (256 KiB) | `0x280000` (256 KiB) | ZTE ZXHN G100（512 MiB 4K 页 / 256K 块 SPI-NAND） |
    | `2m-512k` | 2 MiB | `0x0e0000` | `0x120000` | `0x160000` (128 KiB) | `0x180000` (512 KiB) | Star SG350H 等（自动识别 512 KiB Env） |
-   | `2m` | 2 MiB | `0x100000` | `0x140000` | `0x1a0000` (384 KiB) | `0x180000` (128 KiB) | 2 MiB + 128 KiB Env 机型 |
+   | `2m-512k-early` | 2 MiB | `0x100000` | `0x140000` | 禁用 | `0x180000` (512 KiB) | Stage-2 止于 `0x100000` 前 + 512 KiB Env（如 CMCC FXM6000 V6F4.AA1.03） |
+   | `2m-tail` | 2 MiB | `0x140000` (单尾槽) | `0x140000` (别名) | 禁用 | `0x180000` (512 KiB) | Stage-2 越过 `0x100000`（如 CMDC HX5-9saLite） |
+   | `2m` | 2 MiB | `0x100000` | `0x140000` | `0x1a0000` (384 KiB) | `0x180000` (128 KiB) | SK-D847N / SK-D849L 等 2 MiB + 128 KiB Env 机型 |
+   | `1m-sr1010` | 1 MiB (`mtd0`) | `0x040000` (单槽) | `0x040000` (别名) | 禁用 | `0x080000` (128 KiB) | ZXSLC SR1010（Stage-2 位于 `firmware-slot1/2`） |
 
 3. **原厂 Env 完整保留 + 保底自动回退（含 `bootzpon` 机型自动无感冷启）**
    - 自动扫描原厂 Env CRC32，**100% 原样保留 MAC、SN、`mtdparts` 等全部原厂变量**。
@@ -387,17 +391,20 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
 
 ---
 
-## 七、支持机型矩阵与验证状态说明（共 32 款 PON ONU + 2 款通用探针 = 66 个构建目标）
+## 七、支持机型矩阵与验证状态说明（共 35 款 PON ONU + 2 款通用探针 = 72 个构建目标）
 
 - **✅ 已实机完整验证（可直接使用单文件安装器 `--flash`）**：
   - `ZTE ZXHN G100`（`zte_g100`：`ZX279132` + 512 MiB 4K 页 / 256K 块 `HYF4GQ4UAACBE` SPI-NAND + `3m-4k` + `HD3SS3212` SerDes Mux `MDIO0 RTL8221B@1` 2.5G + 4×1G + `16M kernel + 469M ubi`）：单文件安装器 `zwrt-uboot-install-g100` 自动写入双槽、22B `bootzpon` 分发钩子与全套 Env（`ub_a`/`ub_b`/`o`/`bootdelay=3`），断电冷启直进二段、WebUI 双槽自更新、2.5G/1G 网络与 Linux 7.3.10 引导全通过。
   - `ZTE ZXHN G301`（`zte_g301`：`ZX279132` + 1 GiB DDR `patch=bef80000` + 256 MiB 2K 页 SPI-NAND + `3m` + `MDIO0 RTL8226@1` 2.5G `lan1` + 3×1G `lan2..4` + 13 路 GPIO LED + `Reset(IO26)` + `12M kernel + 104M rootfs + 115M rootfs_data`）：社区作者真机刷写冷启、Linux 7.3.10 引导、XG-PON O5、Wi-Fi、LED 与重复 `sysupgrade` 持久化验证通过（#15；合入时已同步 `fxfall/ZWRT` 规范 DTS `770b9f0ccf` 清理原 PR 的 G100 残留配置并重新生成）。
+  - `ZTE ZXHN F7615TV3 (4M layout)`（`zte_f7615tv3_4m`：`ZX279133` + 256 MiB 2K 页 SPI-NAND + `3m` + 4 MiB 校准分区布局（`parameter tags` 4M @`0x500000`、`wlan` 4M @`0x900000`、`usercfg` 8M @`0xd00000`、`dbus` 2M @`0x1500000`）+ 直连 `MDIO0 RTL8221B@1` 2.5G `lan1` + 3×1G `lan2..4` + 5 路 GPIO LED + `Reset(IO0)`）：社区作者真机冷启链式引导、Failsafe WebUI/DHCP/Telnet、双槽回退与更新、`zwrtip`、重复 `sysupgrade` 及完整卸载验证通过（#23/#24）。
+  - `ZTE ZXHN G7716V6`（`zte_g7716v6`：`ZX279133` + 1 GiB DDR `patch=bff70000` + 256 MiB SkyHigh 2K 页 SPI-NAND + `3m-g7716v6`（槽位 `0x200000`/`0x240000` 避开 `0x140000`/`0x1a0000` 双签名 blob）+ `ZX279201` + `MDIO1 ZX279051@1` 2.5G + 3×1G + `QCN9224` Wi-Fi 7 + `GN28L97` BOSA + `UX3326` 下行 FTTR）：单文件安装器 `--check`/`--flash` 全片读回校验、WebUI Failsafe 与链式引导 ZWRT Linux 7.3.10 验证通过（#19）。
   - `ZTE ZXHN G7615AV5`（`zte_g7615av5`：`ZX279133` + SPI-NAND + `3m` + `ZX279201` + `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、按键/远程打断、`zwrtip`、2.5G/1G 全网口 HTTP/DHCP/Telnet 与正常链式引导 Linux 全通过。
   - `ZTE ZXHN F7005MV3`（`zte_f7005mv3`：`ZX279133` + SPI-NAND + `3m` + 直连 `MDIO0 RTL8221B@1` 2.5G + 3×1G）：单文件安装器刷写、WebUI Failsafe 恢复、网络与正常引导 Linux 全通过。
   - `Star SG350H`（`zte_sg350h`：`ZX279133` + 256 MiB Kioxia Denali 并行 NAND + `2m-512k` + `MDIO1 GPY211C@7` 2.5G + 3×1G + `mtd-concat`）：单文件安装器刷写、`Reset` 键 / TTL 串口打断、2.5G LAN1 与千兆 LAN2~4 全通、`zwrtip`/WebUI 双槽更新持久化、PSCI Stage-2 捕获与正常引导 Linux 全通过。
   - `ZTE ZXHN G7606V6`（`zte_g7606v6`：`ZX279133` + 256 MiB SkyHigh SPI-NAND + `3m` + `133s` Secure Boot + `ZX279201` + `MDIO0 RTL8221B@1` 2.5G + 3×1G）：TTL 内存试跑、LAN1 2.5G + LAN2~4 1G、`Reset`/TTL 打断、WebUI 双槽 `/uboot-update`（原厂 S1/S2 不动）、原厂 V3.0.5P1N2 `bootm go wps` 链式冷启动、`zwrtip` 持久化与 Linux 7.3.10 引导全通过（#12）。
   - `CMDC HX5-9saLite`（`zte_hx5_9salite`：`ZX279133` + 256 MiB SPI-NAND + `2m-tail` 单尾槽 `0x140000` + 512 KiB Env @ `0x180000` + 配置池自动禁用 + 直连 `MDIO1 RTL8221B@5`）：原厂 Stage-2 延伸至 `0x126660`，运行时与安装器自动识别 `2m-tail`、UDP/Web Failsafe `/uboot-update` 写回校验、重启引导 LEDE/OpenWrt 全通过（#9/#10/#11）。
   - `Skyworth SK-D849L`（`zte_sk_d849l`：`ZX279133` + 256 MiB `W25N02KVZEIR` SPI-NAND + `2m` + **4× 内部 GE PHY `0x0a..0x0d`（MDIO0），无 2.5G 外置 PHY**，`has_ext_lan1=0` / `has_ge_port0=1` / `gephy_led_polar_inv=1`，12 路 GPIO LED，reset(IO0) + WPS(IO23) 键）：单文件安装器双槽刷写（原厂 S1/S2 不动）、冷启内置 GE 网口通信、Web/Telnet 与链式引导原厂 4.19.136 Linux（自动启用 `zxic,zx-spifc` 挂载 15 个动态分区）全通过。
+  - `Skyworth SK-D847N`（`zte_sk_d847n`：`ZX279133` + 256 MiB `UM19A1HISW` SPI-NAND + `2m` + 直连 `MDIO1 RTL8221B@5` 2.5G `lan1` + 3×1G `lan2..4`）：社区作者真机双槽写入、断电冷启链式引导原厂系统、Reset/TTL/UDP 打断、`zwrtip` 持久化与 2.5G/1G 全网口热换线 HTTP 验证通过（#20）。
 
 - **🧪 已按同族硬件推演适配并通过编译/宿主仿真，待真机 TTL 内存首测反馈**：
   > **⚠️ 未经实机证实的机器请务必优先由有 TTL 串口的条件按「四、TTL 串口零风险测试教程」执行 `tftpboot 0x89200000` 纯内存测试（0 字节写 Flash）**，确认 Flash 识别、全网口/WebUI 与引导 Linux 均正常后再执行 `--flash`；若已刷入但无法进 Web，按 **「四.5」** 在原厂 U-Boot TTL 读取 `ub_orig_bootcmd` 即可秒级还原。
@@ -409,7 +416,7 @@ python3 tools/zwrt_zte/test_zwrt_uboot_host.py "out/u-boot-zwrt-${SLUG}.uimg"
   - **中国移动 CMCC / CMDC `ZX279133` `2m` 系列（2 款，支持 Denali 并行 NAND / 双 Strap 自适应）**：
     - `zte_fxm6000`（CMCC FXM6000：Denali NAND + `ZX279201` + `MDIO1 YT8821@5`）、`zte_dcmg150`（CMDC DCMG150：Denali NAND + `ZX279201` + `MDIO1 YT8821@5`）
   - **创维 Skyworth `ZX279133` `2m` 系列（5 款，SPI-NAND + 直连 `MDIO1 RTL8221B@5`）**：
-    - `zte_d849n_cu`（SK-D849N-CU）、`zte_sk_d840l`（SK-D840L）、`zte_sk_d840n`（SK-D840N）、`zte_sk_d841n`（SK-D841N）、`zte_sk_d847n`（SK-D847N）
+    - `zte_d849n_cu`（SK-D849N-CU）、`zte_d849n_cm`（SK-D849N-CM）、`zte_sk_d840l`（SK-D840L）、`zte_sk_d840n`（SK-D840N）、`zte_sk_d841n`（SK-D841N）
   - **`ZX279132` `3m` 系列（4 款，SPI-NAND + 直连 XMAC1 `MDIO0 RTL8221B@1`）**：
     - `zte_g7615`（ZTE G7615 V1）、`zte_g7615a`（ZTE G7615A，`74HC595` 移位寄存器灯板）、`zte_cmdc_hx5_fm1pro`（CMDC HX5-FM1Pro 双 UBI）、`zte_zte_hx5_fm1pro`（ZTE HX5-FM1Pro 单 UBI）
   - **未知单板通用只读探针（2 款，100% 物理写锁死）**：`zte_zx279133_probe`、`zte_zx279132_probe`
