@@ -542,6 +542,13 @@ def run_tests(uimg_paths: list):
     )
     print("  [PASS] Dual-slot self-heal invariant guard (Issue #24)")
 
+    # 10. Generic OEM SoC compatible hint guard (zte,132 / zte,133 / zte,132s / zte,133s; Issue #25)
+    inst_c = open(os.path.join(repo_root, "tools/zwrt_zte/zwrt_uboot_install.c"), encoding="utf-8").read()
+    assert 'strcmp(s, "zte,132") == 0 || strcmp(s, "zte,133") == 0' in inst_c, (
+        "Installer must recognize generic OEM SoC compatibles zte,132 and zte,133 for fail-closed hints"
+    )
+    print("  [PASS] Generic OEM SoC compatible hint guard (Issue #25)")
+
     print("ALL ZWRT U-BOOT HOST REGRESSION TESTS PASSED!")
 
 

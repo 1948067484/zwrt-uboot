@@ -1790,7 +1790,8 @@ static int check_runtime_board_compat(const struct cli_opts *opt)
 		}
 		if (matched)
 			break;
-		if (strcmp(s, "zte,132s") == 0 || strcmp(s, "zte,133s") == 0)
+		if (strcmp(s, "zte,132s") == 0 || strcmp(s, "zte,133s") == 0 ||
+		    strcmp(s, "zte,132") == 0 || strcmp(s, "zte,133") == 0)
 			oem_generic = s;
 		i += (ssize_t)strlen(s) + 1;
 	}
@@ -1800,9 +1801,11 @@ static int check_runtime_board_compat(const struct cli_opts *opt)
 			opt->force_board ? "WARNING" : "FAIL-CLOSED",
 			buf, ZWRT_INST_COMPAT);
 		if (oem_generic) {
+			bool is_132 = (strcmp(oem_generic, "zte,132s") == 0 || strcmp(oem_generic, "zte,132") == 0);
+			bool is_133 = (strcmp(oem_generic, "zte,133s") == 0 || strcmp(oem_generic, "zte,133") == 0);
 			bool soc_match =
-				(strcmp(oem_generic, "zte,132s") == 0 && strcmp(ZWRT_INST_SOC, "zx279132") == 0) ||
-				(strcmp(oem_generic, "zte,133s") == 0 && strcmp(ZWRT_INST_SOC, "zx279133") == 0);
+				(is_132 && strcmp(ZWRT_INST_SOC, "zx279132") == 0) ||
+				(is_133 && strcmp(ZWRT_INST_SOC, "zx279133") == 0);
 			if (!soc_match) {
 				fprintf(stderr,
 					"WARNING: Generic OEM SoC '%s' does NOT match installer target SoC '%s'!\n",
