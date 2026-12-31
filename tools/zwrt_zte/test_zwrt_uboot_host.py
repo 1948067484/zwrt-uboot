@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0+
 """Host regression tests for ZWRT ZX27913x U-Boot 2026.10 (3 MiB & 2 MiB profiles)."""
 
+import json
 import os
 import struct
 import sys
@@ -511,7 +512,7 @@ def run_tests(uimg_paths: list):
     assert "confirm=ERASE" in html_txt and "confirm=UBI" in html_txt and "'FORMAT'" in html_txt
     print(f"  [PASS] WebUI LZMA1 sync & FE->BE route/param contract ({len(fe_r)} routes)")
 
-    # 7. NAND controller Kconfig gating isolation (strictly scoped to fxm6000/dcmg150 prod & sr1010)
+    # 7. NAND controller Kconfig gating matrix: DTS-driven NAND driver gating
     cfg_dir = os.path.join(repo_root, "configs")
     defconfigs = sorted(f for f in os.listdir(cfg_dir) if f.startswith("zte_") and f.endswith("_defconfig"))
     spifc_off = []
@@ -525,14 +526,25 @@ def run_tests(uimg_paths: list):
     assert spifc_off == ["zte_dcmg150_defconfig", "zte_fxm6000_defconfig"], (
         f"Unexpected SPIFC_NAND=n defconfigs: {spifc_off}"
     )
-    assert denali_off == ["zte_sr1010_defconfig"], (
-        f"Unexpected DENALI_NAND=n defconfigs: {denali_off}"
+    manifest = json.load(open(os.path.join(repo_root, "tools/zwrt_zte/zwrt_boards_manifest.json"), encoding="utf-8"))
+    expected_denali_off = sorted(
+        b["prod_defconfig"]
+        for b in manifest["boards"]
+        if not (b.get("is_probe_edition") or b.get("is_generic_probe"))
+        and not b.get("has_denali", b["slug"] in ("fxm6000", "dcmg150", "sg350h", "hx5_9salite"))
     )
+    if "zte_sr1010_defconfig" not in expected_denali_off:
+        expected_denali_off.append("zte_sr1010_defconfig")
+        expected_denali_off.sort()
+    assert denali_off == expected_denali_off, (
+        f"Unexpected DENALI_NAND=n defconfigs: {denali_off}; expected {expected_denali_off}"
+    )
+    assert not any("_probe_defconfig" in f for f in denali_off), "PROBE-RO defconfigs must keep DENALI_NAND enabled"
     kcfg_txt = open(os.path.join(repo_root, "board/zte/zx27913x/Kconfig"), encoding="utf-8").read()
     gen_txt = open(os.path.join(repo_root, "tools/zwrt_zte/zwrt_dts_to_uboot.py"), encoding="utf-8").read()
     spifc_rule = "default y if (!ZWRT_BOARD_FXM6000 && !ZWRT_BOARD_DCMG150) || ZWRT_PROBE_EDITION"
     assert spifc_rule in kcfg_txt and spifc_rule in gen_txt, "Kconfig/generator SPIFC default mismatch"
-    print(f"  [PASS] NAND Kconfig gating matrix ({len(defconfigs)} defconfigs: SPIFC=n only fxm6000/dcmg150 prod, DENALI=n only sr1010)")
+    print(f"  [PASS] NAND Kconfig gating matrix ({len(defconfigs)} defconfigs: SPIFC=n only fxm6000/dcmg150 prod, DENALI=n on {len(denali_off)} pure SPI-NAND prod boards)")
 
     # 8. MDIO0 pinmux isolation guard for internal-GEPHY-only ZX279133 boards (BUS=0xff)
     board_c = open(os.path.join(repo_root, "board/zte/zx27913x/zx27913x_board.c"), encoding="utf-8").read()
